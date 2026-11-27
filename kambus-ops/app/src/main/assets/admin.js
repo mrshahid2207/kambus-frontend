@@ -5617,6 +5617,10 @@
     // ACTIVE SESSIONS & FORCE LOGOUT
     // =========================================================================
 
+    let _allSessionsData = [];
+    let _activeSessionRoleFilter = "all";
+    let _sessionSearchQuery = "";
+
     async function loadSessions() {
         const container = document.getElementById("sessionsListContainer");
         if (!container) return;
@@ -5624,79 +5628,183 @@
         try {
             container.innerHTML = `<div class="p-8 text-center text-xs text-ink-muted">Loading active sessions...</div>`;
             const sessions = await apiRequest("/admin/sessions");
-            if (!Array.isArray(sessions) || sessions.length === 0) {
-                container.innerHTML = `<div class="kx-empty-card text-xs text-slate-400">No active sessions found.</div>`;
-                return;
-            }
-
-            container.innerHTML = `
-                <div class="bg-white border border-slate-200/90 rounded overflow-hidden shadow-xs">
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs border-collapse">
-                            <thead class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                                <tr>
-                                    <th class="p-3.5">User</th>
-                                    <th class="p-3.5">Role</th>
-                                    <th class="p-3.5">Campus</th>
-                                    <th class="p-3.5">Session ID</th>
-                                    <th class="p-3.5">Last Login</th>
-                                    <th class="p-3.5 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                ${sessions.map(s => {
-                                    const roleBadge = s.role === 'driver'
-                                        ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Driver (${escapeHtml(s.driver_code || '')})</span>`
-                                        : (s.role === 'super_admin'
-                                            ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">Super Admin</span>`
-                                            : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">Admin</span>`);
-                                    const campusLabel = s.campus_name || (s.campus_id ? `Campus ${s.campus_id}` : 'Platform');
-                                    const formattedTime = s.last_login_at ? new Date(s.last_login_at).toLocaleString() : 'Recent';
-                                    const sessionDisplay = s.session_id ? (s.session_id.substring(0, 8) + '...') : '-';
-
-                                    return `
-                                    <tr class="hover:bg-slate-50/80 transition" id="session-row-${escapeHtml(String(s.user_id))}">
-                                        <td class="p-3.5">
-                                            <span class="font-bold text-slate-900">${escapeHtml(s.name)}</span>
-                                            <p class="text-[11px] text-slate-400 font-mono">ID: ${escapeHtml(String(s.user_id))}</p>
-                                        </td>
-                                        <td class="p-3.5">${roleBadge}</td>
-                                        <td class="p-3.5">
-                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(campusLabel)}</span>
-                                        </td>
-                                        <td class="p-3.5 font-mono text-[11px] text-slate-600" title="${escapeHtml(s.session_id || '')}">
-                                            <code>${escapeHtml(sessionDisplay)}</code>
-                                        </td>
-                                        <td class="p-3.5 text-slate-600">${escapeHtml(formattedTime)}</td>
-                                        <td class="p-3.5 text-right">
-                                            <button type="button" onclick="window.KambusAdmin.forceLogoutSession,
-        toggleAiAssistantDrawer,
-        openAiAssistantDrawer,
-        closeAiAssistantDrawer,
-        toggleListeningAi,
-        stopListeningAi,
-        toggleAiSpeechMute,
-        askAiPreset,
-        handleAiTextSubmit,
-        repeatAiSpeech,
-        confirmAiAction,
-        cancelAiAction('${escapeHtml(s.role)}', ${Number(s.user_id)})"
-                                                class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-[11px] rounded border border-red-200 transition flex items-center gap-1 ml-auto">
-                                                <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="icons.svg#icon-logout"/></svg>
-                                                <span>Force Logout</span>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                    `;
-                                }).join("")}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            `;
+            _allSessionsData = Array.isArray(sessions) ? sessions : [];
+            updateSessionCounts();
+            renderSessionsList();
         } catch (e) {
             container.innerHTML = `<div class="p-4 text-xs text-red-500">${escapeHtml(e.message)}</div>`;
         }
+    }
+
+    function updateSessionCounts() {
+        const total = _allSessionsData.length;
+        const students = _allSessionsData.filter(s => s.role === "student").length;
+        const drivers = _allSessionsData.filter(s => s.role === "driver").length;
+        const admins = _allSessionsData.filter(s => s.role === "admin" || s.role === "super_admin").length;
+        const parents = _allSessionsData.filter(s => s.role === "parent").length;
+
+        const elAll = document.getElementById("sessionsCountAll");
+        const elStu = document.getElementById("sessionsCountStudent");
+        const elDrv = document.getElementById("sessionsCountDriver");
+        const elAdm = document.getElementById("sessionsCountAdmin");
+        const elPar = document.getElementById("sessionsCountParent");
+
+        if (elAll) elAll.textContent = total;
+        if (elStu) elStu.textContent = students;
+        if (elDrv) elDrv.textContent = drivers;
+        if (elAdm) elAdm.textContent = admins;
+        if (elPar) elPar.textContent = parents;
+    }
+
+    function filterSessionsByRole(role) {
+        _activeSessionRoleFilter = role;
+        const tabs = document.querySelectorAll("#sessionsRoleFilterTabs .session-tab-btn");
+        tabs.forEach(btn => {
+            const tabRole = btn.getAttribute("data-role-filter");
+            if (tabRole === role) {
+                btn.className = "session-tab-btn active px-3 py-1.5 text-xs font-semibold rounded-full bg-navy text-white transition flex items-center gap-1.5";
+                const countSpan = btn.querySelector("span:last-child");
+                if (countSpan) countSpan.className = "px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white";
+            } else {
+                btn.className = "session-tab-btn px-3 py-1.5 text-xs font-semibold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5";
+                const countSpan = btn.querySelector("span:last-child");
+                if (countSpan) countSpan.className = "px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700";
+            }
+        });
+        renderSessionsList();
+    }
+
+    function filterSessionsSearch(query) {
+        _sessionSearchQuery = (query || "").trim().toLowerCase();
+        renderSessionsList();
+    }
+
+    function renderSessionsList() {
+        const container = document.getElementById("sessionsListContainer");
+        if (!container) return;
+
+        let filtered = _allSessionsData;
+
+        // Role filter
+        if (_activeSessionRoleFilter === "student") {
+            filtered = filtered.filter(s => s.role === "student");
+        } else if (_activeSessionRoleFilter === "driver") {
+            filtered = filtered.filter(s => s.role === "driver");
+        } else if (_activeSessionRoleFilter === "admin") {
+            filtered = filtered.filter(s => s.role === "admin" || s.role === "super_admin");
+        } else if (_activeSessionRoleFilter === "parent") {
+            filtered = filtered.filter(s => s.role === "parent");
+        }
+
+        // Text search filter
+        if (_sessionSearchQuery) {
+            filtered = filtered.filter(s => {
+                const searchCorpus = [
+                    s.name || "",
+                    String(s.user_id || ""),
+                    s.role || "",
+                    s.roll_number || "",
+                    s.driver_code || "",
+                    s.department || "",
+                    s.bus_number || "",
+                    s.phone || "",
+                    s.login_id || "",
+                    s.campus_name || "",
+                    s.session_id || ""
+                ].join(" ").toLowerCase();
+                return searchCorpus.includes(_sessionSearchQuery);
+            });
+        }
+
+        if (filtered.length === 0) {
+            container.innerHTML = `<div class="kx-empty-card text-xs text-slate-400">No active sessions matching criteria.</div>`;
+            return;
+        }
+
+        container.innerHTML = `
+            <div class="bg-white border border-slate-200/90 rounded overflow-hidden shadow-xs">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-black text-slate-500 uppercase tracking-wider">
+                            <tr>
+                                <th class="p-3.5">User</th>
+                                <th class="p-3.5">Role</th>
+                                <th class="p-3.5">Campus / Bus</th>
+                                <th class="p-3.5">Status</th>
+                                <th class="p-3.5">Session ID</th>
+                                <th class="p-3.5">Last Login</th>
+                                <th class="p-3.5 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${filtered.map(s => {
+                                let roleBadge = "";
+                                let detailsSubtext = "";
+
+                                if (s.role === "driver") {
+                                    roleBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Driver</span>`;
+                                    detailsSubtext = `Code: ${escapeHtml(s.driver_code || "-")}${s.bus_number ? ` • Bus: ${escapeHtml(s.bus_number)}` : ""}`;
+                                } else if (s.role === "student") {
+                                    roleBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Student</span>`;
+                                    detailsSubtext = `Roll: ${escapeHtml(s.roll_number || "-")}${s.department ? ` • ${escapeHtml(s.department)}` : ""}`;
+                                } else if (s.role === "parent") {
+                                    roleBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">Parent</span>`;
+                                    detailsSubtext = `Phone: ${escapeHtml(s.phone || "-")}${s.login_id ? ` • ID: ${escapeHtml(s.login_id)}` : ""}`;
+                                } else if (s.role === "super_admin") {
+                                    roleBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">Super Admin</span>`;
+                                    detailsSubtext = `Platform Operations`;
+                                } else {
+                                    roleBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">Campus Admin</span>`;
+                                    detailsSubtext = `Admin ID: ${escapeHtml(String(s.user_id))}`;
+                                }
+
+                                const campusLabel = s.campus_name || (s.campus_id ? `Campus ${s.campus_id}` : 'Platform');
+                                const formattedTime = s.last_login_at ? new Date(s.last_login_at).toLocaleString() : 'Recent';
+                                const sessionDisplay = s.session_id ? (s.session_id.substring(0, 8) + '...') : '-';
+
+                                const liveBadge = s.is_online
+                                    ? `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full" title="Active WebSocket Connection">
+                                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                         <span>Online</span>
+                                       </span>`
+                                    : `<span class="inline-flex items-center gap-1.5 text-[11px] text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full" title="No Active WebSocket Connected">
+                                         <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                                         <span>Offline</span>
+                                       </span>`;
+
+                                return `
+                                <tr class="hover:bg-slate-50/80 transition" id="session-row-${escapeHtml(String(s.user_id))}">
+                                    <td class="p-3.5">
+                                        <div class="font-bold text-slate-900">${escapeHtml(s.name)}</div>
+                                        <div class="text-[11px] text-slate-500 font-mono mt-0.5">${detailsSubtext}</div>
+                                    </td>
+                                    <td class="p-3.5">${roleBadge}</td>
+                                    <td class="p-3.5">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(campusLabel)}</span>
+                                            ${s.bus_number ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200">Bus ${escapeHtml(s.bus_number)}</span>` : ""}
+                                        </div>
+                                    </td>
+                                    <td class="p-3.5">${liveBadge}</td>
+                                    <td class="p-3.5 font-mono text-[11px] text-slate-600" title="${escapeHtml(s.session_id || '')}">
+                                        <code>${escapeHtml(sessionDisplay)}</code>
+                                    </td>
+                                    <td class="p-3.5 text-slate-600">${escapeHtml(formattedTime)}</td>
+                                    <td class="p-3.5 text-right">
+                                        <button type="button" onclick="window.KambusAdmin.forceLogoutSession('${escapeHtml(s.role)}', ${Number(s.user_id)})"
+                                            class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-[11px] rounded border border-red-200 transition flex items-center gap-1 ml-auto">
+                                            <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="icons.svg#icon-logout"/></svg>
+                                            <span>Force Logout</span>
+                                        </button>
+                                    </td>
+                                </tr>
+                                `;
+                            }).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
     }
 
     async function forceLogoutSession(role, userId) {
@@ -6091,7 +6199,9 @@
         handleCampusContextChange,
         initSuperAdminCampusSelector,
         loadSessions,
-        forceLogoutSession
+        forceLogoutSession,
+        filterSessionsByRole,
+        filterSessionsSearch
     };
 
 })();

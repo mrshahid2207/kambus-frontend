@@ -1703,12 +1703,50 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 class="text-xl font-semibold text-navy tracking-tight">Active Sessions</h2>
-                        <p class="text-xs text-ink-muted">Monitor active driver and administrator sessions across devices and immediately force-logout compromised or stale sessions.</p>
+                        <p class="text-xs text-ink-muted">Monitor active sessions for students, drivers, parents, and administrators across devices and immediately force-logout compromised or stale sessions.</p>
                     </div>
                     <button type="button" onclick="window.KambusAdmin.loadSessions()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded border border-slate-300 flex items-center gap-1.5 self-start sm:self-auto transition">
                         <svg class="w-3.5 h-3.5 shrink-0" aria-hidden="true"><use href="icons.svg#icon-rotate-right"/></svg> <span>Refresh</span>
                     </button>
                 </div>
+
+                <!-- SESSIONS CONTROLS: SEARCH & ROLE FILTER TABS -->
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-3 rounded-lg border border-slate-200/90 shadow-xs">
+                    <div class="flex flex-wrap items-center gap-1.5" id="sessionsRoleFilterTabs">
+                        <button type="button" onclick="window.KambusAdmin.filterSessionsByRole('all')" data-role-filter="all"
+                            class="session-tab-btn active px-3 py-1.5 text-xs font-semibold rounded-full bg-navy text-white transition flex items-center gap-1.5">
+                            <span>All Sessions</span>
+                            <span id="sessionsCountAll" class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">0</span>
+                        </button>
+                        <button type="button" onclick="window.KambusAdmin.filterSessionsByRole('student')" data-role-filter="student"
+                            class="session-tab-btn px-3 py-1.5 text-xs font-semibold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+                            <span>Students</span>
+                            <span id="sessionsCountStudent" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                        </button>
+                        <button type="button" onclick="window.KambusAdmin.filterSessionsByRole('driver')" data-role-filter="driver"
+                            class="session-tab-btn px-3 py-1.5 text-xs font-semibold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+                            <span>Drivers</span>
+                            <span id="sessionsCountDriver" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                        </button>
+                        <button type="button" onclick="window.KambusAdmin.filterSessionsByRole('admin')" data-role-filter="admin"
+                            class="session-tab-btn px-3 py-1.5 text-xs font-semibold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+                            <span>Admins</span>
+                            <span id="sessionsCountAdmin" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                        </button>
+                        <button type="button" onclick="window.KambusAdmin.filterSessionsByRole('parent')" data-role-filter="parent"
+                            class="session-tab-btn px-3 py-1.5 text-xs font-semibold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+                            <span>Parents</span>
+                            <span id="sessionsCountParent" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                        </button>
+                    </div>
+                    <div class="relative w-full md:w-64">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true"><use href="icons.svg#icon-search"/></svg>
+                        <input type="text" id="sessionsSearchInput" oninput="window.KambusAdmin.filterSessionsSearch(this.value)"
+                            placeholder="Search name, roll no, driver code..."
+                            class="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-navy focus:bg-white transition" />
+                    </div>
+                </div>
+
                 <div id="sessionsListContainer">
                     <div class="p-8 text-center text-xs text-ink-muted">Loading active sessions...</div>
                 </div>
