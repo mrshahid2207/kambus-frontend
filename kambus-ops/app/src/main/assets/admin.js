@@ -270,7 +270,8 @@
 
     function hasAdminEntitlement(featureName) {
         if (!adminCampusEntitlements || !Array.isArray(adminCampusEntitlements.features)) {
-            return true; // default open while loading
+            const basicAllowed = ["live_gps_tracking", "push_notifications", "peer_corroborated_driver_complaints"];
+            return basicAllowed.includes(featureName);
         }
         return adminCampusEntitlements.features.includes(featureName);
     }
@@ -335,6 +336,7 @@
 
     function applyAdminFeatureGating() {
         updateNavBadge("temp-stop-logs", "Top", hasAdminEntitlement("temporary_stop_change"));
+        updateNavBadge("permanent-stop-requests", "Top", hasAdminEntitlement("temporary_stop_change"));
         updateNavBadge("notifications", "Top", hasAdminEntitlement("admin_broadcasts"));
         updateNavBadge("messages", "Premium", hasAdminEntitlement("student_to_admin_query"));
 
@@ -420,6 +422,16 @@
                 loadTemporaryStopLogs();
                 break;
             case "permanent-stop-requests":
+                if (!hasAdminEntitlement("temporary_stop_change")) {
+                    renderPlanUpgradeView(
+                        target,
+                        "Permanent Stop Change Requests",
+                        "Top",
+                        "Review, approve, or reject student requests to permanently change their assigned pickup stop and bus route.",
+                        "₹1,300/mo per bus"
+                    );
+                    break;
+                }
                 loadPermanentStopRequests();
                 break;
             case "live-map":

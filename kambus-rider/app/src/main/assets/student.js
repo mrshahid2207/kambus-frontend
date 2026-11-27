@@ -3498,6 +3498,13 @@ function formatDateForInput(date) {
 // ========================================================================
 
 let campusEntitlements = null;
+try {
+    const cached = localStorage.getItem("kambus_campus_entitlements");
+    if (cached) {
+        campusEntitlements = JSON.parse(cached);
+        window.campusEntitlements = campusEntitlements;
+    }
+} catch (e) {}
 
 async function loadCampusEntitlements() {
     const token = getToken();
@@ -3512,6 +3519,9 @@ async function loadCampusEntitlements() {
         if (response.ok) {
             campusEntitlements = await response.json();
             window.campusEntitlements = campusEntitlements;
+            try {
+                localStorage.setItem("kambus_campus_entitlements", JSON.stringify(campusEntitlements));
+            } catch (err) {}
             applyStudentFeatureGating();
         }
     } catch (e) {
@@ -3521,7 +3531,9 @@ async function loadCampusEntitlements() {
 
 function hasEntitlement(featureName) {
     if (!campusEntitlements || !Array.isArray(campusEntitlements.features)) {
-        return true; // default open while loading
+        // Safe default: basic features are allowed while loading; top/premium are locked until confirmed
+        const basicAllowed = ["live_gps_tracking", "push_notifications", "peer_corroborated_driver_complaints"];
+        return basicAllowed.includes(featureName);
     }
     return campusEntitlements.features.includes(featureName);
 }
@@ -3573,19 +3585,45 @@ function applyStudentFeatureGating() {
         }
     }
 
-    const btnMsg = document.querySelector(`[onclick*="openMessageAdminModal"]`);
+    const btnMsg = document.getElementById("drawerRequestAdmin") || document.querySelector(`[onclick*="openMessageAdminModal"]`);
     if (btnMsg) {
         if (!hasEntitlement("student_to_admin_query")) {
             btnMsg.classList.add("plan-gated-feature");
             if (!btnMsg.querySelector(".plan-gate-badge")) {
                 const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded ml-auto inline-flex items-center gap-0.5";
+                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded ml-auto mr-1 inline-flex items-center gap-0.5";
                 badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Premium`;
-                btnMsg.appendChild(badge);
+                const arrow = btnMsg.querySelector(".drawer-item-arrow");
+                if (arrow) {
+                    btnMsg.insertBefore(badge, arrow);
+                } else {
+                    btnMsg.appendChild(badge);
+                }
             }
         } else {
             btnMsg.classList.remove("plan-gated-feature");
             btnMsg.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
+        }
+    }
+
+    const btnPerm = document.getElementById("drawerPermanentStop") || document.querySelector(`[onclick*="openPermanentStopModal"]`);
+    if (btnPerm) {
+        if (!hasEntitlement("temporary_stop_change")) {
+            btnPerm.classList.add("plan-gated-feature");
+            if (!btnPerm.querySelector(".plan-gate-badge")) {
+                const badge = document.createElement("span");
+                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-auto mr-1 inline-flex items-center gap-0.5";
+                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
+                const arrow = btnPerm.querySelector(".drawer-item-arrow");
+                if (arrow) {
+                    btnPerm.insertBefore(badge, arrow);
+                } else {
+                    btnPerm.appendChild(badge);
+                }
+            }
+        } else {
+            btnPerm.classList.remove("plan-gated-feature");
+            btnPerm.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
         }
     }
 }
@@ -4514,6 +4552,12 @@ window.selectPermPickup = function(lat, lng, address = null) {
 };
 
 window.checkPermStopRoute = async function() {
+    if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+        if (typeof window.showPlanUpgradePrompt === "function") {
+            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+        }
+        return;
+    }
     const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
     if (!token) return;
 
@@ -4742,6 +4786,12 @@ window.initPermStopPickerMap = function() {
 
 window.openPermanentStopModal = async function() {
     window.closeStudentMenuDrawer();
+    if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+        if (typeof window.showPlanUpgradePrompt === "function") {
+            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+        }
+        return;
+    }
     const modal = document.getElementById("permanentStopModal");
     const alertEl = document.getElementById("permanentStopAlert");
     if (alertEl) {
@@ -4816,6 +4866,12 @@ window.closePermanentStopModal = function() {
 
 window.submitPermanentStopChange = async function(event) {
     if (event) event.preventDefault();
+    if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+        if (typeof window.showPlanUpgradePrompt === "function") {
+            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+        }
+        return;
+    }
     const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
     if (!token) return;
 

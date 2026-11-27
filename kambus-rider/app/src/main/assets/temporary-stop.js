@@ -561,6 +561,12 @@
     }
 
     async function checkTemporaryStopRoute() {
+        if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+            if (typeof window.showPlanUpgradePrompt === "function") {
+                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow students to temporarily use an alternate stop along the bus route.");
+            }
+            return;
+        }
         const token = getAuthToken();
         const input = getTemporaryStopRequestInput();
         if (!token) return featureNotify("warning", "Session expired", "Please login again.");
@@ -1049,6 +1055,12 @@
 
     async function submitTemporaryStopChange() {
         if (studentFeatureSubmitting) return;
+        if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+            if (typeof window.showPlanUpgradePrompt === "function") {
+                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow students to temporarily use an alternate stop along the bus route.");
+            }
+            return;
+        }
 
         const token = getAuthToken();
         if (!token) {

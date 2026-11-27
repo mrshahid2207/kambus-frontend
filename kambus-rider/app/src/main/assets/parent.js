@@ -1139,7 +1139,8 @@
 
     window.hasEntitlement = function(featureName) {
         if (!window.campusEntitlements || !Array.isArray(window.campusEntitlements.features)) {
-            return true;
+            const basicAllowed = ["live_gps_tracking", "push_notifications", "peer_corroborated_driver_complaints"];
+            return basicAllowed.includes(featureName);
         }
         return window.campusEntitlements.features.includes(featureName);
     };
@@ -1200,6 +1201,14 @@
     async function openTemporaryStop(index) {
         const child = linkedChildren[index];
         if (!child) return;
+        if (typeof hasEntitlement === "function" && !hasEntitlement("temporary_stop_change")) {
+            if (typeof window.showPlanUpgradePrompt === "function") {
+                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow parents and students to temporarily use an alternate stop.");
+            } else {
+                alert("Temporary Stop Change requires the Top plan or higher.");
+            }
+            return;
+        }
         if (typeof window.openTemporaryStopModal === "function") {
             try {
                 await window.openTemporaryStopModal({
