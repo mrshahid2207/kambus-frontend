@@ -269,6 +269,7 @@
     }
 
     function hasAdminEntitlement(featureName) {
+        if (isSuperAdmin()) return true;
         if (!adminCampusEntitlements || !Array.isArray(adminCampusEntitlements.features)) {
             const basicAllowed = ["live_gps_tracking", "push_notifications", "peer_corroborated_driver_complaints"];
             return basicAllowed.includes(featureName);
@@ -277,7 +278,7 @@
     }
 
     function renderPlanUpgradeView(container, featureTitle, requiredTier, featureDescription, priceInfo) {
-        if (!container) return;
+        if (!container || isSuperAdmin()) return;
         if (!container.dataset.originalContent) {
             container.dataset.originalContent = container.innerHTML;
         }
@@ -320,7 +321,7 @@
         const btn = document.querySelector(`.admin-nav-btn[data-section="${sectionName}"]`);
         if (!btn) return;
         const existingBadge = btn.querySelector(".plan-gate-badge");
-        if (isEntitled) {
+        if (isEntitled || isSuperAdmin()) {
             if (existingBadge) existingBadge.remove();
             restorePlanContent(document.getElementById(`section-${sectionName}`));
         } else {
@@ -335,6 +336,12 @@
     }
 
     function applyAdminFeatureGating() {
+        if (isSuperAdmin()) {
+            document.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
+            document.querySelectorAll("[id^='section-']").forEach(sec => restorePlanContent(sec));
+            return;
+        }
+
         updateNavBadge("temp-stop-logs", "Top", hasAdminEntitlement("temporary_stop_change"));
         updateNavBadge("permanent-stop-requests", "Top", hasAdminEntitlement("temporary_stop_change"));
         updateNavBadge("notifications", "Top", hasAdminEntitlement("admin_broadcasts"));
