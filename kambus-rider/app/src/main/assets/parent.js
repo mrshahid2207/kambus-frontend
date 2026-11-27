@@ -325,14 +325,41 @@
         icon.innerHTML = `<use href="icons.svg#icon-${isPassword ? 'eye-slash' : 'eye'}"/>`;
     }
 
-    function logout() {
+    async function logout() {
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
         }
-        localStorage.removeItem("kambus_token");
-        localStorage.removeItem("kambus_role");
-        localStorage.removeItem("kambus_user_id");
+        const token = getToken();
+        if (token) {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 1800);
+                await fetch(`${API_BASE}/auth/logout`, {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${token}`,
+                        "Content-Type": "application/json"
+                    },
+                    signal: controller.signal,
+                    keepalive: true
+                }).catch(() => {});
+                clearTimeout(timeoutId);
+            } catch (_) {}
+        }
+        const keysToRemove = [
+            "kambus_token",
+            "kambus_role",
+            "kambus_user_id",
+            "kambus_parent_device_token",
+            "token",
+            "role",
+            "user_id"
+        ];
+        for (const k of keysToRemove) {
+            try { localStorage.removeItem(k); } catch (_) {}
+        }
+        try { sessionStorage.clear(); } catch (_) {}
         if (window.AndroidSession && typeof window.AndroidSession.clearSession === "function") {
             try {
                 window.AndroidSession.clearSession();

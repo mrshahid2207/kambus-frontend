@@ -7,6 +7,127 @@ const WS_BASE = API_BASE.replace(/^http/, "ws");
 window.API_BASE = API_BASE;
 window.WS_BASE = WS_BASE;
 
+// ========================================================================
+// AUTHENTICATION & SESSION MANAGEMENT
+// ========================================================================
+
+function getToken() {
+    let token = localStorage.getItem("kambus_token");
+    if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
+        try {
+            token = window.AndroidSession.getToken();
+            if (token) localStorage.setItem("kambus_token", token);
+        } catch (_) {}
+    }
+    return token;
+}
+window.getToken = getToken;
+
+function checkStudentAuth() {
+    if (window.__kambusSigningOut) return false;
+    const token = getToken();
+    let role = localStorage.getItem("kambus_role");
+    if (!role && window.AndroidSession && typeof window.AndroidSession.getRole === "function") {
+        try { role = window.AndroidSession.getRole(); } catch (_) {}
+    }
+    if (!token || (role && role !== "student")) {
+        executeStudentLogout({ skipBackend: true, reason: "unauthenticated" });
+        return false;
+    }
+    return true;
+}
+window.checkStudentAuth = checkStudentAuth;
+
+let isExecutingLogout = false;
+
+async function executeStudentLogout(options = {}) {
+    if (isExecutingLogout && !options.force) return;
+    isExecutingLogout = true;
+    window.__kambusSigningOut = true;
+
+    // 1. Immediately terminate WebSocket and prevent reconnection
+    if (typeof wsReconnectTimer !== "undefined" && wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+    }
+    if (typeof notificationSocket !== "undefined" && notificationSocket) {
+        try {
+            notificationSocket.onclose = null;
+            notificationSocket.onerror = null;
+            notificationSocket.close(1000, "Logout");
+        } catch (_) {}
+        notificationSocket = null;
+    }
+
+    // 2. Stop all background intervals, polling, and timers
+    if (typeof updateTimer !== "undefined" && updateTimer) {
+        clearInterval(updateTimer);
+        updateTimer = null;
+    }
+    if (typeof driverAlertsInterval !== "undefined" && driverAlertsInterval) {
+        clearInterval(driverAlertsInterval);
+        driverAlertsInterval = null;
+    }
+    if (typeof entitlementsInterval !== "undefined" && entitlementsInterval) {
+        clearInterval(entitlementsInterval);
+        entitlementsInterval = null;
+    }
+    if (typeof drawerCloseTimer !== "undefined" && drawerCloseTimer) {
+        clearTimeout(drawerCloseTimer);
+        drawerCloseTimer = null;
+    }
+
+    // 3. Inform Backend if not skipped and token is present
+    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    if (!options.skipBackend && token) {
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 1800);
+            await fetch(`${API_BASE}/auth/logout`, {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${token}`,
+                    "Content-Type": "application/json"
+                },
+                signal: controller.signal,
+                keepalive: true
+            }).catch(() => {});
+            clearTimeout(timeoutId);
+        } catch (_) {}
+    }
+
+    // 4. Thoroughly purge all stored student, session, and cache keys
+    const keysToRemove = [
+        "kambus_token",
+        "kambus_role",
+        "kambus_user_id",
+        "kambus_student_dashboard",
+        "kambus_campus_entitlements",
+        "kambus_student_profile",
+        "kambus_dismissed_alerts",
+        "kambus_dismissed_polls",
+        "kambus_temporary_stop_draft",
+        "kambus_permanent_stop_draft",
+        "kambus_qr_pass_cache",
+        "token",
+        "role",
+        "user_id"
+    ];
+    for (const key of keysToRemove) {
+        try { localStorage.removeItem(key); } catch (_) {}
+    }
+    try { sessionStorage.clear(); } catch (_) {}
+
+    // 5. Invalidate native Android EncryptedSharedPreferences session
+    if (window.AndroidSession && typeof window.AndroidSession.clearSession === "function") {
+        try { window.AndroidSession.clearSession(); } catch (_) {}
+    }
+
+    // 6. Redirect to login page
+    window.location.replace("index.html");
+}
+window.executeStudentLogout = executeStudentLogout;
+
 // Sign out and return to the login screen when the server rejects the saved token
 (function () {
     const nativeFetch = window.fetch.bind(window);
@@ -15,16 +136,8 @@ window.WS_BASE = WS_BASE;
         try {
             const input = args[0];
             const url = typeof input === "string" ? input : (input && (input.url || input.href)) || "";
-            if (response.status === 401 && url.startsWith(API_BASE) && !window.__kambusSigningOut) {
-                window.__kambusSigningOut = true;
-                localStorage.removeItem("kambus_token");
-                localStorage.removeItem("kambus_role");
-                localStorage.removeItem("kambus_user_id");
-                localStorage.removeItem("kambus_student_dashboard");
-                if (window.AndroidSession && typeof window.AndroidSession.clearSession === "function") {
-                    try { window.AndroidSession.clearSession(); } catch (_) {}
-                }
-                window.location.replace("index.html");
+            if (response.status === 401 && !url.includes("/auth/login") && !url.includes("/auth/logout") && !window.__kambusSigningOut) {
+                executeStudentLogout({ skipBackend: true, reason: "unauthorized" });
             }
         } catch (e) { /* never break the original request */ }
         return response;
@@ -46,6 +159,8 @@ let map = null;
 let busMarker = null;
 let busData = null;
 let updateTimer = null;
+let driverAlertsInterval = null;
+let entitlementsInterval = null;
 
 let assignedBusId = null;
 let assignedStop = null;
@@ -2043,6 +2158,7 @@ function showDriverComplaintAlert(pollData, remainingCount = 0, force = false) {
 window.showDriverComplaintAlert = showDriverComplaintAlert;
 
 function initNotificationWebSocket() {
+    if (window.__kambusSigningOut) return;
     const token = getToken();
     if (!token) return;
 
@@ -2054,7 +2170,7 @@ function initNotificationWebSocket() {
         notificationSocket = new WebSocket(`${WS_BASE}/ws/notifications?token=${encodeURIComponent(token)}`);
 
         notificationSocket.onopen = () => {
-if (wsReconnectTimer) {
+            if (wsReconnectTimer) {
                 clearTimeout(wsReconnectTimer);
                 wsReconnectTimer = null;
             }
@@ -2064,6 +2180,22 @@ if (wsReconnectTimer) {
             try {
                 if (event.data === "pong") return;
                 const data = JSON.parse(event.data);
+
+                // Admin force-terminated student session
+                if (data.type === "session_terminated") {
+                    if (typeof KambusNotify !== "undefined") {
+                        KambusNotify.notify({
+                            type: "warning",
+                            title: data.title || "Session Terminated",
+                            message: data.message || "Your session was ended. Please log in again."
+                        });
+                    }
+                    setTimeout(() => {
+                        executeStudentLogout({ skipBackend: true, reason: "session_terminated" });
+                    }, 600);
+                    return;
+                }
+
                 if (data.type === "entitlements_updated") {
                     loadCampusEntitlements();
                     return;
@@ -2229,7 +2361,8 @@ if (typeof KambusNotify !== "undefined") {
         };
 
         notificationSocket.onclose = () => {
-notificationSocket = null;
+            notificationSocket = null;
+            if (window.__kambusSigningOut) return;
             if (!wsReconnectTimer) {
                 wsReconnectTimer = setTimeout(initNotificationWebSocket, 4000);
             }
@@ -3638,6 +3771,7 @@ window.applyStudentFeatureGating = applyStudentFeatureGating;
 // ========================================================================
 
 document.addEventListener("DOMContentLoaded", () => {
+    if (!checkStudentAuth()) return;
     loadCampusEntitlements();
     // 0. Pre-hydrate personalized dashboard directly from login response
     const initialLoginData = getInitialLoginDashboard();
@@ -3705,7 +3839,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("temporaryPinLongitude")?.addEventListener("input", () => { resetTemporaryStopRouteCheck(); selectTemporaryPickup(); });
     initNotificationWebSocket();    
     checkActiveDriverAlerts();
-    setInterval(checkActiveDriverAlerts, 10000);
+    driverAlertsInterval = setInterval(checkActiveDriverAlerts, 10000);
     protectWaitRequestFunctions();
 
     // Live Entitlements & Bus Assignment auto-refresh on foreground / interval (fast live-refresh path)
@@ -3719,7 +3853,7 @@ document.addEventListener("DOMContentLoaded", () => {
         loadCampusEntitlements();
         loadStudentBus();
     });
-    setInterval(() => {
+    entitlementsInterval = setInterval(() => {
         loadCampusEntitlements();
         loadStudentBus();
     }, 60000);
@@ -4010,18 +4144,24 @@ window.openLogoutConfirmModal = function() {
 window.closeLogoutConfirmModal = function() {
     const modal = document.getElementById("logoutConfirmModal");
     if (modal) modal.classList.add("hidden");
+    const btn = document.getElementById("confirmLogoutBtn") || (modal && modal.querySelector("button[onclick*='handleStudentLogout']"));
+    if (btn && !window.__kambusSigningOut) {
+        btn.disabled = false;
+        btn.style.opacity = "";
+        btn.style.cursor = "";
+        btn.textContent = "Log Out";
+    }
 };
 
-window.handleStudentLogout = function() {
-    window.__kambusSigningOut = true;
-    localStorage.removeItem("kambus_token");
-    localStorage.removeItem("kambus_role");
-    localStorage.removeItem("kambus_user_id");
-    localStorage.removeItem("kambus_student_dashboard");
-    if (window.AndroidSession && typeof window.AndroidSession.clearSession === "function") {
-        try { window.AndroidSession.clearSession(); } catch (_) {}
+window.handleStudentLogout = async function() {
+    const btn = document.getElementById("confirmLogoutBtn") || document.querySelector("#logoutConfirmModal button[onclick*='handleStudentLogout']");
+    if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = "0.7";
+        btn.style.cursor = "not-allowed";
+        btn.textContent = "Logging out...";
     }
-    window.location.replace("index.html");
+    await executeStudentLogout({ skipBackend: false, reason: "user_initiated" });
 };
 
 // ========================================================================
