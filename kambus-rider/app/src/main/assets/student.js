@@ -1552,6 +1552,7 @@ async function startLiveTracking() {
 }
 
 function checkDriverComplaintPoll() {
+    if (travelStatusKnown && !studentTravellingToday) return;
     checkActiveDriverAlerts();
 }
 
@@ -1690,9 +1691,24 @@ function updateTravelStatusUI(travelData) {
     const status = typeof travelData === "string" ? travelData : travelData?.status;
     const isNotTravelling = status === "not_travelling";
 
+    const complaintBtn = document.getElementById("driverComplaintButton");
+    if (complaintBtn) {
+        if (isNotTravelling) {
+            complaintBtn.classList.add("opacity-50");
+            complaintBtn.title = "You are not travelling today";
+        } else {
+            complaintBtn.classList.remove("opacity-50");
+            complaintBtn.title = "Report driver";
+        }
+    }
+
     if (isNotTravelling) {
         studentTravellingToday = false;
         travelStatusKnown = true;
+        closeDriverComplaintAlert();
+        pendingDriverComplaintPolls = [];
+        window.pendingDriverComplaintPolls = [];
+        updateDriverPollsBadge(0);
 
         // Button remains clickable so clicking it opens the modal where the student can see their active dates and click "Resume Travelling"
         btn.disabled = false;
@@ -1974,6 +1990,12 @@ function getPollUniqueKey(p) {
 
 function syncPendingComplaintPolls(incomingPolls) {
     if (!Array.isArray(incomingPolls)) return;
+    if (travelStatusKnown && !studentTravellingToday) {
+        pendingDriverComplaintPolls = [];
+        window.pendingDriverComplaintPolls = [];
+        updateDriverPollsBadge(0);
+        return;
+    }
     const map = new Map();
     for (const poll of pendingDriverComplaintPolls) {
         const notifId = Number(poll.id || poll.notificationId);
@@ -2029,6 +2051,7 @@ window.triggerDriverComplaintPollDisplay = triggerDriverComplaintPollDisplay;
 
 function showDriverComplaintAlert(pollData, remainingCount = 0, force = false) {
     if (!pollData) return;
+    if (travelStatusKnown && !studentTravellingToday) return;
 
     let payload = pollData.payload || pollData.data || {};
     if (typeof payload === "string") {
@@ -2318,6 +2341,7 @@ if (typeof KambusNotify !== "undefined") {
 
                 // 5. DRIVER COMPLAINT POLL
                 if (data.type === "driver_complaint_poll") {
+                    if (travelStatusKnown && !studentTravellingToday) return;
                     const notifId = Number(data.id || data.notificationId);
                     if (notifId && processedNotificationIds.has(notifId)) return;
 
@@ -2543,6 +2567,14 @@ function syncAlertBanners(notifications) {
 async function checkActiveDriverAlerts() {
     const token = getToken();
     if (!token) return;
+
+    if (travelStatusKnown && !studentTravellingToday) {
+        pendingDriverComplaintPolls = [];
+        window.pendingDriverComplaintPolls = [];
+        updateDriverPollsBadge(0);
+        if (activeDriverComplaintPoll) closeDriverComplaintAlert();
+        return;
+    }
 
     try {
         const response = await fetch(`${API_BASE}/notifications?limit=20`, {
@@ -3002,6 +3034,20 @@ function updateComplaintAudienceVisibility(genderRestriction = null) {
 window.updateComplaintAudienceVisibility = updateComplaintAudienceVisibility;
 
 function openDriverComplaintModal() {
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        } else if (typeof showToast === "function") {
+            showToast("warning", "Not Travelling", "You are not travelling today.");
+        } else {
+            alert("You are not travelling today.");
+        }
+        return;
+    }
     const modal = document.getElementById("driverComplaintModal");
     if (!modal) return;
 
@@ -3215,6 +3261,17 @@ window.setComplaintTargetType = async function(type) {
 };
 
 window.submitStudentComplaint = async function() {
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        }
+        return;
+    }
+
     const studentSelect = document.getElementById("complaintTargetStudentSelect");
     const reasonSelect = document.getElementById("studentComplaintReasonSelect");
     const audienceSelect = document.getElementById("studentComplaintAudienceSelect");
@@ -3326,6 +3383,17 @@ window.cancelOtherComplaint = cancelOtherComplaint;
 async function submitDriverComplaint(reason) {
     if (driverComplaintSubmitting) return;
 
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        }
+        return;
+    }
+
     const token = getToken();
     if (!token) {
         if (typeof KambusNotify !== "undefined") {
@@ -3392,6 +3460,17 @@ window.submitDriverComplaint = submitDriverComplaint;
 
 async function submitOtherDriverComplaint() {
     if (driverComplaintSubmitting) return;
+
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        }
+        return;
+    }
 
     const textarea = document.getElementById("driverComplaintOtherText");
     const errorElement = document.getElementById("driverComplaintOtherError");

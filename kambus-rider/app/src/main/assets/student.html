@@ -2174,6 +2174,9 @@
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
                     <span>Resume Travelling (Cancel Skip)</span>
                 </button>
+                <p id="notTravellingRevokeLimitHint" class="hidden text-[11px] text-amber-700 font-medium text-center mt-2">
+                    ⚠️ Weekly revoke limit reached (1 chance per week). Resets on Monday.
+                </p>
             </div>
 
             <!-- Form: Schedule / Update Not Travelling Window -->
@@ -3402,6 +3405,30 @@
             if (activeTitle) {
                 activeTitle.innerText = sDate === eDate ? "Skipping Today's Trips" : "Skipping Trips (Date Range Active)";
             }
+
+            const btnResume = document.getElementById("btnResumeTravelling");
+            const limitHint = document.getElementById("notTravellingRevokeLimitHint");
+            const canRevoke = currentTravelStatusData.can_revoke !== false;
+            if (btnResume) {
+                if (!canRevoke) {
+                    btnResume.disabled = true;
+                    btnResume.classList.add("opacity-50", "cursor-not-allowed");
+                    btnResume.classList.remove("hover:bg-emerald-700");
+                    btnResume.title = "Weekly revoke limit reached (1 chance per week)";
+                } else {
+                    btnResume.disabled = false;
+                    btnResume.classList.remove("opacity-50", "cursor-not-allowed");
+                    btnResume.classList.add("hover:bg-emerald-700");
+                    btnResume.title = "";
+                }
+            }
+            if (limitHint) {
+                if (!canRevoke) {
+                    limitHint.classList.remove("hidden");
+                } else {
+                    limitHint.classList.add("hidden");
+                }
+            }
         } else if (activeBox) {
             activeBox.classList.add("hidden");
         }
@@ -3551,6 +3578,15 @@
     }
 
     async function confirmResumeTravelling() {
+        if (currentTravelStatusData && currentTravelStatusData.can_revoke === false) {
+            KambusNotify.notify({
+                type: "warn",
+                title: "Revoke Limit Reached",
+                message: "You have already revoked your Not Travelling status this week. Only 1 revoke allowed per week."
+            });
+            return;
+        }
+
         const token = getToken();
         if (!token) {
             KambusNotify.notify({ type: "warn", title: "Session expired", message: "Please login again." });
