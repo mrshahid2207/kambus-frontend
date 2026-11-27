@@ -2156,6 +2156,75 @@
     </div>
 </div>
 
+<!-- NOT TRAVELLING DATE-RANGE MODAL -->
+<div id="notTravellingModal" class="kambus-modal-backdrop hidden">
+    <div class="kx-sheet kx-sheet--danger">
+        <div class="kx-head">
+            <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg></div>
+            <div class="kx-head-text">
+                <h3 class="kx-title">Not Travelling</h3>
+                <p class="kx-sub">Skip bus pickups for a date range</p>
+            </div>
+            <button type="button" onclick="closeNotTravellingModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+
+        <div class="kx-body">
+            <!-- Active Status Banner (shown when student is currently marked not travelling) -->
+            <div id="notTravellingActiveBox" class="hidden mb-3 p-3 bg-rose-50 border border-rose-200 rounded-xl">
+                <div class="flex items-start gap-2.5">
+                    <span class="p-1 rounded-full bg-rose-100 text-rose-600 mt-0.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    </span>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-xs font-bold text-rose-900" id="notTravellingActiveTitle">Currently marked as not travelling</div>
+                        <div class="text-[11px] text-rose-700 mt-0.5" id="notTravellingActiveDates">--</div>
+                    </div>
+                </div>
+                <button type="button" id="btnResumeTravelling" onclick="confirmResumeTravelling()" class="mt-3 w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-sm">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>Resume Travelling (Cancel Skip)</span>
+                </button>
+            </div>
+
+            <!-- Form: Schedule / Update Not Travelling Window -->
+            <div id="notTravellingForm">
+                <p class="kx-note mb-2">Driver will see 0 pickups for your stop during this window. Your assigned stop remains completely safe.</p>
+
+                <!-- Quick Preset Chips -->
+                <div class="mb-3">
+                    <label class="kx-label block mb-1.5">Quick Duration</label>
+                    <div class="grid grid-cols-3 gap-1.5" id="ntQuickChips">
+                        <button type="button" class="py-1.5 px-2 text-xs font-semibold rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors nt-preset-btn" data-days="1" onclick="selectNotTravellingPreset(1)">Today only</button>
+                        <button type="button" class="py-1.5 px-2 text-xs font-semibold rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors nt-preset-btn" data-days="2" onclick="selectNotTravellingPreset(2)">2 Days</button>
+                        <button type="button" class="py-1.5 px-2 text-xs font-semibold rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors nt-preset-btn" data-days="3" onclick="selectNotTravellingPreset(3)">3 Days</button>
+                    </div>
+                </div>
+
+                <!-- Date Inputs -->
+                <div class="kx-dates mb-3">
+                    <div>
+                        <label for="notTravellingStartDate" class="kx-label">Start Date</label>
+                        <input id="notTravellingStartDate" type="date" class="kx-input" onchange="onNotTravellingDateChange()">
+                    </div>
+                    <div>
+                        <label for="notTravellingEndDate" class="kx-label">End Date</label>
+                        <input id="notTravellingEndDate" type="date" class="kx-input" onchange="onNotTravellingDateChange()">
+                    </div>
+                </div>
+
+                <div class="text-[11px] text-slate-500 mb-3" id="notTravellingSummaryHint">
+                    Auto-reverts on the day after end date.
+                </div>
+
+                <button id="btnConfirmNotTravellingSubmit" type="button" onclick="submitNotTravellingWindow()" class="kx-btn kx-btn--primary w-full">
+                    <span>Confirm Not Travelling</span>
+                </button>
+                <button type="button" onclick="closeNotTravellingModal()" class="kx-btn kx-btn--quiet w-full mt-1.5">Dismiss</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- TEMPORARY STOP MODAL -->
 <div id="temporaryStopModal" class="kambus-modal-backdrop hidden">
     <div class="kx-sheet kx-sheet--sky kx-modal-window kambus-modal-window" style="max-width: 420px; border-radius: 16px !important; max-height: calc(100dvh - 48px); overflow: hidden; margin: auto;">
@@ -2264,14 +2333,26 @@
             <div style="flex:0 0 auto;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px;" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             </div>
-            <div style="min-width:0;">
+            <div style="min-width:0;flex:1;">
                 <p style="margin:0;font-size:15px;font-weight:800;color:#ffffff;line-height:1.2;">Driver Complaint Poll</p>
                 <p style="margin:3px 0 0;font-size:11px;font-weight:500;color:rgba(255,255,255,0.8);line-height:1.3;">A fellow student reported an issue</p>
             </div>
+            <button type="button" onclick="closeDriverComplaintAlert()"
+                style="flex:0 0 auto;width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,0.15);border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff;transition:background .15s ease;"
+                aria-label="Dismiss">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
 
         <!-- Body -->
         <div style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:14px;">
+
+            <!-- Incident Time row -->
+            <div id="complaintIncidentTimeRow" style="padding:8px 12px;border-radius:12px;background:#f8fafc;border:1.5px solid #e2e8f0;display:flex;align-items:center;gap:6px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;">Incident Time:</span>
+                <span id="complaintIncidentTime" style="font-size:12px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</span>
+            </div>
 
             <!-- Driver / Bus row -->
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -2314,6 +2395,15 @@
                     onclick="answerDriverComplaintPoll('no')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                     No
+                </button>
+            </div>
+
+            <!-- More pending polls indicator -->
+            <div id="complaintMorePollsIndicator" class="hidden" style="text-align:center;padding-top:2px;">
+                <button type="button" onclick="closeDriverComplaintAlert(); openDriverPollsModal();"
+                    style="background:none;border:none;padding:4px 8px;font-size:11px;font-weight:800;color:#b45309;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
+                    <span id="complaintMorePollsText">+1 more — check Driver Polls</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
                 </button>
             </div>
         </div>
@@ -2441,6 +2531,28 @@
     </div>
 </div>
 
+<!-- DRIVER POLLS MODAL (Dedicated list view) -->
+<div id="driverPollsModal" class="hidden kambus-modal-backdrop" style="z-index: 2100;">
+    <div class="kx-sheet" style="max-height: 85vh; display: flex; flex-direction: column;">
+        <div class="kx-head" style="background: linear-gradient(135deg, #92400e 0%, #b45309 100%) !important; border-bottom: 1px solid #fde68a;">
+            <div class="kx-head-icon" style="background: rgba(255,255,255,0.15) !important; border: 1.5px solid rgba(255,255,255,0.3) !important; color: #ffffff !important;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width: 20px; height: 20px;" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+            <div class="kx-head-text">
+                <h3 class="kx-title" style="color: #ffffff !important;">Driver Polls</h3>
+                <p class="kx-desc" style="color: rgba(255,255,255,0.85) !important;">Review and verify reported issues</p>
+            </div>
+            <button type="button" onclick="closeDriverPollsModal()" class="kx-close-btn" style="color: #ffffff;" aria-label="Close">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        <div id="driverPollsBody" style="padding: 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px;">
+            <!-- Populated dynamically via student.js renderDriverPollsList() -->
+        </div>
+    </div>
+</div>
+
 <!-- NAVIGATION DRAWER BACKDROP & PANEL -->
 <div id="studentMenuDrawer" class="hidden">
     <!-- Overlay backdrop -->
@@ -2496,6 +2608,16 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                 </div>
                 <span class="drawer-item-label">Request to Admin</span>
+                <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+
+            <!-- Driver Polls -->
+            <button type="button" onclick="closeStudentMenuDrawer(); openDriverPollsModal();" class="drawer-menu-item">
+                <div class="drawer-item-icon">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                </div>
+                <span class="drawer-item-label">Driver Polls</span>
+                <span id="drawerDriverPollsBadge" class="hidden" style="background:#be123c;color:#ffffff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:10px;line-height:1.2;">0</span>
                 <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
@@ -3214,42 +3336,197 @@
         `;
     }
 
+    let currentTravelStatusData = null;
+
+    function formatDateInput(d) {
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+    }
+
     async function openNotTravellingModal() {
-        const approved = await KambusNotify.confirm({
-            title: "Not travelling today?",
-            message: "We will notify the driver that you will not be boarding the bus today.",
-            confirmText: "Confirm",
-            cancelText: "Cancel",
-            danger: true
-        });
-        if (approved) {
-            await confirmNotTravelling();
+        const modal = document.getElementById("notTravellingModal");
+        if (!modal) return;
+
+        const todayStr = formatDateInput(new Date());
+        const startInput = document.getElementById("notTravellingStartDate");
+        const endInput = document.getElementById("notTravellingEndDate");
+
+        if (startInput) {
+            startInput.min = todayStr;
+            if (!startInput.value) startInput.value = todayStr;
+        }
+        if (endInput) {
+            endInput.min = startInput ? startInput.value : todayStr;
+            if (!endInput.value) endInput.value = startInput ? startInput.value : todayStr;
+        }
+
+        // Fetch fresh travel status data to display active window if any
+        try {
+            const token = getToken();
+            if (token) {
+                const res = await fetch(`${API_BASE}/student/travel-status`, {
+                    headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` }
+                });
+                if (res.ok) {
+                    currentTravelStatusData = await res.json();
+                }
+            }
+        } catch (e) {
+            console.warn("Unable to fetch latest travel status", e);
+        }
+
+        renderNotTravellingModalContent();
+        modal.classList.remove("hidden");
+    }
+
+    function closeNotTravellingModal() {
+        const modal = document.getElementById("notTravellingModal");
+        if (modal) modal.classList.add("hidden");
+    }
+
+    function renderNotTravellingModalContent() {
+        const activeBox = document.getElementById("notTravellingActiveBox");
+        const activeDates = document.getElementById("notTravellingActiveDates");
+        const activeTitle = document.getElementById("notTravellingActiveTitle");
+        const startInput = document.getElementById("notTravellingStartDate");
+        const endInput = document.getElementById("notTravellingEndDate");
+        const todayStr = formatDateInput(new Date());
+
+        const isNotTravelling = currentTravelStatusData && currentTravelStatusData.status === "not_travelling";
+        if (isNotTravelling && activeBox) {
+            activeBox.classList.remove("hidden");
+            const sDate = currentTravelStatusData.start_date || currentTravelStatusData.date || todayStr;
+            const eDate = currentTravelStatusData.end_date || currentTravelStatusData.date || todayStr;
+            if (activeDates) {
+                activeDates.innerText = sDate === eDate
+                    ? `Active for ${sDate}`
+                    : `Active from ${sDate} until ${eDate} (auto-reverts on ${formatNextDay(eDate)})`;
+            }
+            if (activeTitle) {
+                activeTitle.innerText = sDate === eDate ? "Skipping Today's Trips" : "Skipping Trips (Date Range Active)";
+            }
+        } else if (activeBox) {
+            activeBox.classList.add("hidden");
+        }
+
+        selectNotTravellingPreset(1, false);
+    }
+
+    function formatNextDay(dateStr) {
+        try {
+            const d = new Date(dateStr + "T00:00:00");
+            d.setDate(d.getDate() + 1);
+            return formatDateInput(d);
+        } catch (e) {
+            return "next day";
         }
     }
 
-    async function confirmNotTravelling() {
-        const btn = document.getElementById("btnNotTravelling");
-        const text = document.getElementById("btnText");
+    function selectNotTravellingPreset(days, updateInputs = true) {
+        const chips = document.querySelectorAll("#ntQuickChips .nt-preset-btn");
+        chips.forEach(chip => {
+            if (Number(chip.getAttribute("data-days")) === days) {
+                chip.classList.add("border-rose-400", "bg-rose-50", "text-rose-700");
+                chip.classList.remove("border-slate-200", "bg-white", "text-slate-700");
+            } else {
+                chip.classList.remove("border-rose-400", "bg-rose-50", "text-rose-700");
+                chip.classList.add("border-slate-200", "bg-white", "text-slate-700");
+            }
+        });
+
+        if (updateInputs) {
+            const today = new Date();
+            const startInput = document.getElementById("notTravellingStartDate");
+            const endInput = document.getElementById("notTravellingEndDate");
+            const sDate = formatDateInput(today);
+            const target = new Date();
+            target.setDate(today.getDate() + (days - 1));
+            const eDate = formatDateInput(target);
+
+            if (startInput) startInput.value = sDate;
+            if (endInput) {
+                endInput.min = sDate;
+                endInput.value = eDate;
+            }
+            updateNotTravellingHint(sDate, eDate);
+        }
+    }
+
+    function onNotTravellingDateChange() {
+        const startInput = document.getElementById("notTravellingStartDate");
+        const endInput = document.getElementById("notTravellingEndDate");
+        if (!startInput || !endInput) return;
+
+        if (endInput.value < startInput.value) {
+            endInput.value = startInput.value;
+        }
+        endInput.min = startInput.value;
+
+        // Clear preset chip selection styling if custom dates
+        const chips = document.querySelectorAll("#ntQuickChips .nt-preset-btn");
+        chips.forEach(chip => {
+            chip.classList.remove("border-rose-400", "bg-rose-50", "text-rose-700");
+            chip.classList.add("border-slate-200", "bg-white", "text-slate-700");
+        });
+
+        updateNotTravellingHint(startInput.value, endInput.value);
+    }
+
+    function updateNotTravellingHint(startDate, endDate) {
+        const hint = document.getElementById("notTravellingSummaryHint");
+        if (!hint) return;
+        if (!startDate || !endDate) {
+            hint.innerText = "Select start and end dates.";
+            return;
+        }
+        if (startDate === endDate) {
+            hint.innerText = `Skip pickups on ${startDate}. Normal service resumes ${formatNextDay(endDate)}.`;
+        } else {
+            hint.innerText = `Skip pickups from ${startDate} to ${endDate}. Normal service resumes ${formatNextDay(endDate)}.`;
+        }
+    }
+
+    async function submitNotTravellingWindow() {
+        const btn = document.getElementById("btnConfirmNotTravellingSubmit");
+        const startInput = document.getElementById("notTravellingStartDate");
+        const endInput = document.getElementById("notTravellingEndDate");
         const token = getToken();
+
         if (!token) {
             KambusNotify.notify({ type: "warn", title: "Session expired", message: "Please login again." });
             return;
         }
+
+        const startDate = startInput?.value;
+        const endDate = endInput?.value;
+
+        if (!startDate || !endDate || endDate < startDate) {
+            KambusNotify.notify({ type: "warn", title: "Invalid Dates", message: "End date must be on or after start date." });
+            return;
+        }
+
         if (btn) {
             btn.disabled = true;
-            btn.className = "action-btn opacity-50 cursor-not-allowed";
+            btn.classList.add("opacity-50", "cursor-not-allowed");
+            btn.innerText = "Saving...";
         }
-        if (text) text.innerText = "Updating...";
 
         try {
             const response = await fetch(`${API_BASE}/student/travel-status`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-                body: JSON.stringify({ status: "not_travelling" })
+                body: JSON.stringify({
+                    status: "not_travelling",
+                    start_date: startDate,
+                    end_date: endDate
+                })
             });
-            const data = await response.json();
+            const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.detail || "Unable to update travel status");
 
+            currentTravelStatusData = data;
             if (typeof studentTravellingToday !== "undefined") studentTravellingToday = false;
             if (typeof travelStatusKnown !== "undefined") travelStatusKnown = true;
 
@@ -3257,36 +3534,96 @@
             waitRequestActiveId = null;
             restoreWaitRequestButton(false);
 
-            if (btn) {
-                btn.disabled = true;
-                btn.className = "action-btn";
-                btn.style.background = "#fecdd3";
-                btn.style.borderColor = "#f43f5e";
-                btn.style.color = "#9f1239";
+            if (typeof updateTravelStatusUI === "function") {
+                updateTravelStatusUI(data);
             }
-            if (text) text.innerText = "Skipped Today";
-            KambusNotify.notify({ type: "ok", title: "Status updated", message: "Marked as not travelling today." });
+
+            closeNotTravellingModal();
+            KambusNotify.notify({
+                type: "ok",
+                title: "Status updated",
+                message: startDate === endDate ? "Marked as not travelling for today." : `Marked as not travelling until ${endDate}.`
+            });
         } catch (error) {
+            KambusNotify.notify({ type: "danger", title: "Update failed", message: error.message || "Unable to connect." });
+        } finally {
             if (btn) {
                 btn.disabled = false;
-                btn.className = "action-btn";
+                btn.classList.remove("opacity-50", "cursor-not-allowed");
+                btn.innerText = "Confirm Not Travelling";
             }
-            if (text) text.innerText = "Not Travelling";
-            KambusNotify.notify({ type: "danger", title: "Update failed", message: error.message || "Unable to connect." });
+        }
+    }
+
+    async function confirmResumeTravelling() {
+        const token = getToken();
+        if (!token) {
+            KambusNotify.notify({ type: "warn", title: "Session expired", message: "Please login again." });
+            return;
+        }
+
+        const confirmed = await KambusNotify.confirm({
+            title: "Resume Travelling?",
+            message: "This will cancel your not-travelling status and notify the driver that you are boarding again.",
+            confirmText: "Resume Travelling",
+            cancelText: "Keep Skipped"
+        });
+        if (!confirmed) return;
+
+        const btn = document.getElementById("btnResumeTravelling");
+        if (btn) {
+            btn.disabled = true;
+            btn.innerText = "Resuming...";
+        }
+
+        try {
+            const response = await fetch(`${API_BASE}/student/travel-status`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                body: JSON.stringify({ status: "travelling" })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.detail || "Unable to cancel not-travelling status");
+
+            currentTravelStatusData = { status: "travelling" };
+            if (typeof studentTravellingToday !== "undefined") studentTravellingToday = true;
+            if (typeof travelStatusKnown !== "undefined") travelStatusKnown = true;
+
+            if (typeof updateTravelStatusUI === "function") {
+                updateTravelStatusUI("travelling");
+            }
+
+            closeNotTravellingModal();
+            KambusNotify.notify({
+                type: "ok",
+                title: "Welcome back!",
+                message: "You are marked as travelling again. The driver will expect you at your stop."
+            });
+        } catch (error) {
+            KambusNotify.notify({ type: "danger", title: "Cancellation failed", message: error.message || "Unable to connect." });
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = "Resume Travelling (Cancel Skip)";
+            }
         }
     }
 
     document.addEventListener("click", event => {
         const waitModal = document.getElementById("waitModal");
         const passModal = document.getElementById("passModal");
+        const notTravellingModal = document.getElementById("notTravellingModal");
         const complaintModal = document.getElementById("driverComplaintModal");
         const messageModal = document.getElementById("messageAdminModal");
         const profileModal = document.getElementById("studentProfileModal");
         const permModal = document.getElementById("permanentStopModal");
         const logoutModal = document.getElementById("logoutConfirmModal");
+        const pollsModal = document.getElementById("driverPollsModal");
         if (event.target === waitModal) closeWaitModal();
         if (event.target === passModal) togglePassModal();
+        if (event.target === notTravellingModal) closeNotTravellingModal();
         if (event.target === complaintModal) closeDriverComplaintModal();
+        if (event.target === pollsModal && typeof closeDriverPollsModal === "function") closeDriverPollsModal();
         if (event.target === messageModal && typeof closeMessageAdminModal === "function") closeMessageAdminModal();
         if (event.target === profileModal && typeof closeStudentProfileModal === "function") closeStudentProfileModal();
         if (event.target === permModal && typeof closePermanentStopModal === "function") closePermanentStopModal();
@@ -3296,10 +3633,13 @@
     document.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
         closeWaitModal();
+        closeNotTravellingModal();
         const passModal = document.getElementById("passModal");
         if (passModal && !passModal.classList.contains("hidden")) togglePassModal();
         const complaintModal = document.getElementById("driverComplaintModal");
         if (complaintModal && !complaintModal.classList.contains("hidden")) closeDriverComplaintModal();
+        const pollsModal = document.getElementById("driverPollsModal");
+        if (pollsModal && !pollsModal.classList.contains("hidden") && typeof closeDriverPollsModal === "function") closeDriverPollsModal();
         const messageModal = document.getElementById("messageAdminModal");
         if (messageModal && !messageModal.classList.contains("hidden") && typeof closeMessageAdminModal === "function") closeMessageAdminModal();
         const profileModal = document.getElementById("studentProfileModal");

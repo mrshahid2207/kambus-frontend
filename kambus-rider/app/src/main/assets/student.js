@@ -1078,7 +1078,7 @@ async function loadStudentBus() {
         if (Number(assignedBusId) !== Number(data.bus_id) || studentAssignment?.allotment_id !== data.allotment_id) {
             clearStudentAssignmentTracking();
         }
-        regularStudentAssignment = data.alternative_bus
+        regularStudentAssignment = (data.alternative_bus && !data.admin_change_id)
             ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number }
             : data;
         assignedBusId = data.bus_id;
@@ -1256,20 +1256,20 @@ async function loadMyStop(showLoading = true) {
 function updateStudentDashboard(data) {
     const busRoute = document.getElementById("studentBusRoute");
     if (busRoute) {
-        const prefix = data.alternative_bus ? "Alternative Bus" : "Bus";
+        const prefix = (data.alternative_bus && !data.admin_change_id) ? "Alternative Bus" : "Bus";
         busRoute.textContent = `${prefix} ${data.bus_number || "Unavailable"} • ${data.route_name || "Route unavailable"}`;
     }
 
     const driverName = document.getElementById("driverName");
     if (driverName) {
-        driverName.textContent = data.alternative_bus
+        driverName.textContent = (data.alternative_bus && !data.admin_change_id)
             ? (data.driver_name || "Alternative driver")
             : (data.driver_name || "Driver unavailable");
     }
 
     const driverDetails = document.getElementById("driverDetails");
     if (driverDetails) {
-        driverDetails.textContent = data.alternative_bus
+        driverDetails.textContent = (data.alternative_bus && !data.admin_change_id)
             ? "Temporary alternative bus"
             : (data.registration_number || "Assigned bus");
     }
@@ -1413,7 +1413,10 @@ async function loadTravelStatus() {
 
         travelStatusKnown = true;
         studentTravellingToday = data.status !== "not_travelling";
-        updateTravelStatusUI(data.status);
+        if (typeof window !== "undefined") {
+            window.currentTravelStatusData = data;
+        }
+        updateTravelStatusUI(data);
     } catch (error) {
         console.error("[ERROR] Failed to load travel status from API:", error);
         travelStatusKnown = false;
@@ -1500,22 +1503,40 @@ function protectWaitRequestFunctions() {
 // TRAVEL STATUS UI
 // ========================================================================
 
-function updateTravelStatusUI(status) {
+function updateTravelStatusUI(travelData) {
     const btn = document.getElementById("btnNotTravelling");
     const icon = document.getElementById("btnIcon");
     const text = document.getElementById("btnText");
 
     if (!btn || !icon || !text) return;
 
-    if (status === "not_travelling") {
+    const status = typeof travelData === "string" ? travelData : travelData?.status;
+    const isNotTravelling = status === "not_travelling";
+
+    if (isNotTravelling) {
         studentTravellingToday = false;
         travelStatusKnown = true;
 
-        btn.disabled = true;
-        btn.className = "py-2.5 px-3 bg-danger/10 border border-danger/20 text-danger font-semibold text-xs rounded flex items-center justify-center gap-1.5";
+        // Button remains clickable so clicking it opens the modal where the student can see their active dates and click "Resume Travelling"
+        btn.disabled = false;
+        btn.className = "py-2.5 px-3 bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors cursor-pointer";
         icon.className = "w-3.5 h-3.5 text-danger shrink-0";
         icon.innerHTML = '<use href="icons.svg#icon-check"/>';
-        text.innerText = "Status: Skipped Today";
+
+        let label = "Skipped Today";
+        if (typeof travelData === "object" && travelData !== null) {
+            const sDate = travelData.start_date || travelData.date;
+            const eDate = travelData.end_date || travelData.date;
+            if (sDate && eDate && sDate !== eDate) {
+                const parts = eDate.split("-");
+                if (parts.length === 3) {
+                    label = `Skipped til ${parts[1]}/${parts[2]}`;
+                } else {
+                    label = `Skipped til ${eDate}`;
+                }
+            }
+        }
+        text.innerText = label;
 
         updateWaitRequestButton();
 
@@ -1545,6 +1566,121 @@ let driverComplaintSubmitting = false;
 let notificationSocket = null;
 let wsReconnectTimer = null;
 let processedNotificationIds = new Set();
+let pendingDriverComplaintPolls = [];
+const DISMISSED_POLLS_KEY = "kambus_dismissed_polls";
+const POLL_DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+function getDismissedPollsMap() {
+    try {
+        if (typeof localStorage === "undefined") return {};
+        const raw = localStorage.getItem(DISMISSED_POLLS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === "object") ? parsed : {};
+    } catch (e) {
+        console.warn("Failed to read dismissed polls from localStorage:", e);
+        return {};
+    }
+}
+
+function saveDismissedPollsMap(map) {
+    try {
+        if (typeof localStorage !== "undefined") {
+            localStorage.setItem(DISMISSED_POLLS_KEY, JSON.stringify(map));
+        }
+    } catch (e) {
+        console.warn("Failed to save dismissed polls to localStorage:", e);
+    }
+}
+
+function getDismissedEntryTimestamp(entry) {
+    if (typeof entry === "number") return entry;
+    if (entry && typeof entry.timestamp === "number") return entry.timestamp;
+    if (entry && typeof entry.dismissed_at === "number") return entry.dismissed_at;
+    if (entry && typeof entry.timestamp === "string") return Number(entry.timestamp);
+    return null;
+}
+
+const dismissedPollIds = {
+    has(id) {
+        if (id === null || id === undefined) return false;
+        const key = String(id);
+        const map = getDismissedPollsMap();
+        const entry = map[key];
+        if (!entry) return false;
+        const ts = getDismissedEntryTimestamp(entry);
+        if (!ts) return false;
+        const now = Date.now();
+        if ((now - ts) < POLL_DISMISS_COOLDOWN_MS) {
+            return true;
+        }
+        // 24 hours have passed since its timestamp:
+        // treat as not dismissed (eligible to pop up again) & prune expired entry
+        delete map[key];
+        saveDismissedPollsMap(map);
+        return false;
+    },
+    add(id) {
+        if (id === null || id === undefined) return this;
+        const key = String(id);
+        const map = getDismissedPollsMap();
+        map[key] = { id: id, timestamp: Date.now() };
+        saveDismissedPollsMap(map);
+        return this;
+    },
+    delete(id) {
+        if (id === null || id === undefined) return false;
+        const key = String(id);
+        const map = getDismissedPollsMap();
+        if (map[key]) {
+            delete map[key];
+            saveDismissedPollsMap(map);
+            return true;
+        }
+        return false;
+    },
+    clear() {
+        saveDismissedPollsMap({});
+    },
+    get size() {
+        const map = getDismissedPollsMap();
+        const now = Date.now();
+        let count = 0;
+        for (const k in map) {
+            const ts = getDismissedEntryTimestamp(map[k]);
+            if (ts && (now - ts) < POLL_DISMISS_COOLDOWN_MS) count++;
+        }
+        return count;
+    }
+};
+const sessionDismissedPollIds = dismissedPollIds; // Alias for backward compatibility
+window.pendingDriverComplaintPolls = pendingDriverComplaintPolls;
+window.dismissedPollIds = dismissedPollIds;
+window.sessionDismissedPollIds = sessionDismissedPollIds;
+window.DISMISSED_POLLS_KEY = DISMISSED_POLLS_KEY;
+window.POLL_DISMISS_COOLDOWN_MS = POLL_DISMISS_COOLDOWN_MS;
+
+function isPollDismissedThisSession(pollData) {
+    if (!pollData) return false;
+    const notifId = Number(pollData.notificationId || pollData.id);
+    if (notifId && dismissedPollIds.has(notifId)) return true;
+
+    let payload = pollData.payload || pollData.data || {};
+    if (typeof payload === "string") {
+        try { payload = JSON.parse(payload || "{}"); } catch (_) { payload = {}; }
+    }
+    const complaintId = Number(
+        pollData.complaintId ||
+        pollData.complaint_id ||
+        pollData.verification_id ||
+        (payload && (payload.complaint_id || payload.verification_id))
+    );
+    if (complaintId && (dismissedPollIds.has(complaintId) || dismissedPollIds.has(`c_${complaintId}`))) {
+        return true;
+    }
+    return false;
+}
+window.isPollDismissedThisSession = isPollDismissedThisSession;
 
 function formatComplaintReason(reason, description, message) {
     const labels = {
@@ -1579,10 +1715,156 @@ function formatComplaintReason(reason, description, message) {
     return labels[reason] || labels[description] || description || reason || "Other Issue";
 }
 
-function showDriverComplaintAlert(pollData) {
+function formatComplaintDateTime(pollData) {
+    if (!pollData) return "";
+    if (pollData.incident_time && pollData.incident_date) {
+        return `Around ${pollData.incident_time} on ${pollData.incident_date}`;
+    }
+    const rawDt = pollData.created_at || pollData.trip_time || pollData.time;
+    if (rawDt) {
+        try {
+            const d = new Date(rawDt);
+            if (!isNaN(d.getTime())) {
+                const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                const dateStr = d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+                return `Around ${timeStr} on ${dateStr}`;
+            }
+        } catch (_) {}
+    }
+    return "";
+}
+
+function updateComplaintMoreIndicator(remainingCount) {
+    const indicator = document.getElementById("complaintMorePollsIndicator");
+    const textEl = document.getElementById("complaintMorePollsText");
+    if (!indicator || !textEl) return;
+    if (remainingCount > 0) {
+        textEl.textContent = `+${remainingCount} more — check Driver Polls`;
+        indicator.classList.remove("hidden");
+    } else {
+        indicator.classList.add("hidden");
+    }
+}
+
+function closeDriverComplaintAlert() {
+    if (activeDriverComplaintPoll) {
+        const notifId = Number(activeDriverComplaintPoll.notificationId);
+        const complaintId = Number(activeDriverComplaintPoll.complaintId);
+        if (notifId) dismissedPollIds.add(notifId);
+        if (complaintId) {
+            dismissedPollIds.add(complaintId);
+            dismissedPollIds.add(`c_${complaintId}`);
+        }
+    }
+    const alert = document.getElementById("driverComplaintAlert");
+    if (alert) alert.classList.remove("show");
+    activeDriverComplaintPoll = null;
+    window.activeDriverComplaintPoll = null;
+    // NOTE: Does NOT mark as read or remove from pendingDriverComplaintPolls!
+    // The poll remains answerable from the Driver Polls drawer until answered.
+}
+window.closeDriverComplaintAlert = closeDriverComplaintAlert;
+
+function updateDriverPollsBadge(count) {
+    const badge = document.getElementById("drawerDriverPollsBadge");
+    if (!badge) return;
+    if (count > 0) {
+        badge.textContent = count > 99 ? "99+" : String(count);
+        badge.classList.remove("hidden");
+    } else {
+        badge.textContent = "0";
+        badge.classList.add("hidden");
+    }
+}
+window.updateDriverPollsBadge = updateDriverPollsBadge;
+
+function getPollUniqueKey(p) {
+    if (!p) return null;
+    const nId = Number(p.id || p.notificationId);
+    if (nId) return `notif_${nId}`;
+    let rawPayload = p.payload || p.data || {};
+    let parsedPayload = rawPayload;
+    if (typeof rawPayload === "string") {
+        try { parsedPayload = JSON.parse(rawPayload || "{}"); } catch (_) { parsedPayload = {}; }
+    }
+    const cId = Number(
+        (parsedPayload && (parsedPayload.complaint_id || parsedPayload.verification_id)) ||
+        p.complaint_id || p.verification_id
+    );
+    if (cId) return `complaint_${cId}`;
+    return null;
+}
+
+function syncPendingComplaintPolls(incomingPolls) {
+    if (!Array.isArray(incomingPolls)) return;
+    const map = new Map();
+    for (const poll of pendingDriverComplaintPolls) {
+        const notifId = Number(poll.id || poll.notificationId);
+        if (notifId && processedNotificationIds.has(notifId)) continue;
+        const key = getPollUniqueKey(poll);
+        if (key) map.set(key, poll);
+    }
+    for (const poll of incomingPolls) {
+        const notifId = Number(poll.id || poll.notificationId);
+        if (notifId && processedNotificationIds.has(notifId)) continue;
+        const key = getPollUniqueKey(poll);
+        if (key && !map.has(key)) {
+            map.set(key, poll);
+        }
+    }
+    pendingDriverComplaintPolls = Array.from(map.values());
+    window.pendingDriverComplaintPolls = pendingDriverComplaintPolls;
+    updateDriverPollsBadge(pendingDriverComplaintPolls.length);
+}
+window.syncPendingComplaintPolls = syncPendingComplaintPolls;
+
+function triggerDriverComplaintPollDisplay(pollItem, remainingCount = 0) {
+    if (!pollItem) return;
+    let payload = {};
+    const rawPayload = pollItem.payload || pollItem.data || {};
+    try {
+        payload = typeof rawPayload === "string" ? JSON.parse(rawPayload || "{}") : (rawPayload || {});
+    } catch (_) {}
+
+    const complaintId = Number(
+        payload.complaint_id || payload.verification_id ||
+        pollItem.complaint_id || pollItem.verification_id || pollItem.reference_id
+    );
+    if (!complaintId) return;
+
+    showDriverComplaintAlert({
+        notificationId: Number(pollItem.id || pollItem.notificationId) || null,
+        complaintId: complaintId,
+        reason: payload.reason || payload.category || pollItem.reason || pollItem.category || "other",
+        description: payload.description || payload.complaint_text || pollItem.description || pollItem.complaint_text || null,
+        complaint_text: payload.complaint_text || null,
+        driver_name: payload.driver_name || pollItem.driver_name || null,
+        bus: payload.bus || payload.bus_number || pollItem.bus || pollItem.bus_number || null,
+        message: pollItem.message || payload.message || null,
+        busId: payload.bus_id || pollItem.bus_id,
+        incident_time: payload.incident_time || pollItem.incident_time || null,
+        incident_date: payload.incident_date || pollItem.incident_date || null,
+        created_at: payload.created_at || pollItem.created_at || null,
+        trip_time: payload.trip_time || pollItem.trip_time || null
+    }, remainingCount);
+}
+window.triggerDriverComplaintPollDisplay = triggerDriverComplaintPollDisplay;
+
+function showDriverComplaintAlert(pollData, remainingCount = 0, force = false) {
     if (!pollData) return;
 
-    const complaintId = Number(pollData.complaintId || pollData.complaint_id || pollData.verification_id);
+    let payload = pollData.payload || pollData.data || {};
+    if (typeof payload === "string") {
+        try { payload = JSON.parse(payload || "{}"); } catch (_) { payload = {}; }
+    }
+
+    const complaintId = Number(
+        pollData.complaintId ||
+        pollData.complaint_id ||
+        pollData.verification_id ||
+        payload.complaint_id ||
+        payload.verification_id
+    );
     if (!complaintId) return;
 
     if (activeDriverComplaintPoll && activeDriverComplaintPoll.complaintId === complaintId) {
@@ -1591,6 +1873,20 @@ function showDriverComplaintAlert(pollData) {
 
     if (pollData.notificationId && processedNotificationIds.has(pollData.notificationId)) {
         return;
+    }
+
+    const isForced = force || pollData.force === true;
+    if (!isForced && isPollDismissedThisSession(pollData)) {
+        return;
+    }
+
+    if (isForced) {
+        const notifId = Number(pollData.notificationId || pollData.id);
+        if (notifId) dismissedPollIds.delete(notifId);
+        if (complaintId) {
+            dismissedPollIds.delete(complaintId);
+            dismissedPollIds.delete(`c_${complaintId}`);
+        }
     }
 
     let driverName = pollData.driver_name || pollData.driverName || "Assigned Driver";
@@ -1608,16 +1904,22 @@ function showDriverComplaintAlert(pollData) {
     const rawReason = pollData.reason || pollData.category || "other";
     const rawDescription = pollData.description || pollData.complaint_text || pollData.complaintText || null;
 
+    const resolvedNotifId = Number(pollData.notificationId || pollData.id) || null;
     activeDriverComplaintPoll = {
-        notificationId: pollData.notificationId,
+        notificationId: resolvedNotifId,
         complaintId: complaintId,
         reason: rawReason,
         description: rawDescription,
         message: pollData.message || null,
         busId: pollData.busId || pollData.bus_id,
         driverName: driverName,
-        busNumber: busNumber
+        busNumber: busNumber,
+        incident_time: pollData.incident_time || null,
+        incident_date: pollData.incident_date || null,
+        created_at: pollData.created_at || null,
+        trip_time: pollData.trip_time || null
     };
+    window.activeDriverComplaintPoll = activeDriverComplaintPoll;
 
     let displayText = formatComplaintReason(rawReason, rawDescription, pollData.message);
     if (!displayText || displayText.trim() === "" || displayText.trim() === "--" || (!rawDescription && (rawReason === "other" || !pollData.reason))) {
@@ -1639,6 +1941,13 @@ function showDriverComplaintAlert(pollData) {
         busElement.textContent = busNumber;
     }
 
+    // Incident Time row
+    const timeElement = document.getElementById("complaintIncidentTime");
+    const formattedTime = formatComplaintDateTime(pollData);
+    if (timeElement) {
+        timeElement.textContent = formattedTime || "--";
+    }
+
     const detailsElement = document.getElementById("complaintDetails");
     if (detailsElement) {
         const knownKeys = ["driver_not_on_time", "over_speeding_rash_driving", "improper_behaviour", "foul_language", "other"];
@@ -1655,6 +1964,10 @@ function showDriverComplaintAlert(pollData) {
         }
     }
 
+    // Remaining polls indicator ("+X more — check Driver Polls")
+    const count = typeof remainingCount === "number" ? remainingCount : (pollData.remainingCount || 0);
+    updateComplaintMoreIndicator(count);
+
     const yesButton = document.getElementById("complaintYesBtn");
     const noButton = document.getElementById("complaintNoBtn");
     if (yesButton) yesButton.disabled = false;
@@ -1665,6 +1978,7 @@ function showDriverComplaintAlert(pollData) {
         alert.classList.add("show");
     }
 }
+window.showDriverComplaintAlert = showDriverComplaintAlert;
 
 function initNotificationWebSocket() {
     const token = getToken();
@@ -1810,23 +2124,29 @@ if (typeof KambusNotify !== "undefined") {
 
                 // 5. DRIVER COMPLAINT POLL
                 if (data.type === "driver_complaint_poll") {
-                    const rawPayload = data.payload || data.data || {};
-                    const payload = typeof rawPayload === "string" ? JSON.parse(rawPayload || "{}") : rawPayload;
-                    const complaintId = payload.complaint_id || payload.verification_id || data.complaint_id || data.verification_id;
+                    const notifId = Number(data.id || data.notificationId);
+                    if (notifId && processedNotificationIds.has(notifId)) return;
 
-                    if (complaintId) {
-                        showDriverComplaintAlert({
-                            notificationId: data.id,
-                            complaintId: complaintId,
-                            reason: payload.reason || payload.category || data.reason || data.category || "other",
-                            description: payload.description || payload.complaint_text || data.description || data.complaint_text || null,
-                            complaint_text: payload.complaint_text || data.complaint_text || null,
-                            driver_name: payload.driver_name || data.driver_name || null,
-                            bus: payload.bus || payload.bus_number || data.bus || data.bus_number || null,
-                            message: data.message || payload.message || null,
-                            busId: payload.bus_id || data.bus_id
-                        });
+                    syncPendingComplaintPolls([data]);
+
+                    // If already dismissed this session, keep in pending list & drawer but do NOT re-trigger popup
+                    if (isPollDismissedThisSession(data)) {
+                        return;
                     }
+
+                    // If a poll is already actively displayed, do not stack or replace it!
+                    if (activeDriverComplaintPoll) {
+                        updateComplaintMoreIndicator(Math.max(0, pendingDriverComplaintPolls.length - 1));
+                        const pollsModal = document.getElementById("driverPollsModal");
+                        if (pollsModal && !pollsModal.classList.contains("hidden")) {
+                            renderDriverPollsList();
+                        }
+                        return;
+                    }
+
+                    // Surface only this single poll
+                    const remaining = Math.max(0, pendingDriverComplaintPolls.length - 1);
+                    triggerDriverComplaintPollDisplay(data, remaining);
                     return;
                 }
 
@@ -2046,34 +2366,21 @@ async function checkActiveDriverAlerts() {
         // hide again once the server stops reporting them.
         syncAlertBanners(notifications);
 
-        // Check driver complaint poll
-        const pollNotification = notifications.find(
-            n => n.type === "driver_complaint_poll" && !n.is_read
+        // Check driver complaint polls (deduplicate and sync)
+        const unreadComplaintPolls = notifications.filter(
+            n => n.type === "driver_complaint_poll" && !n.is_read && !processedNotificationIds.has(Number(n.id))
         );
+        syncPendingComplaintPolls(unreadComplaintPolls);
 
-        if (pollNotification && !activeDriverComplaintPoll) {
-            let payload = {};
-            const rawPayload = pollNotification.payload || pollNotification.data || {};
-            try {
-                payload = typeof rawPayload === "string"
-                    ? JSON.parse(rawPayload || "{}")
-                    : (rawPayload || {});
-            } catch (e) {}
-
-            const complaintId = payload.complaint_id || payload.verification_id || pollNotification.complaint_id || pollNotification.reference_id;
-            if (complaintId) {
-                showDriverComplaintAlert({
-                    notificationId: pollNotification.id,
-                    complaintId: complaintId,
-                    reason: payload.reason || payload.category || pollNotification.reason || "other",
-                    description: payload.description || payload.complaint_text || pollNotification.description || null,
-                    complaint_text: payload.complaint_text || null,
-                    driver_name: payload.driver_name || null,
-                    bus: payload.bus || payload.bus_number || null,
-                    message: pollNotification.message || null,
-                    busId: payload.bus_id || pollNotification.bus_id
-                });
+        // Surface only ONE poll at a time if not currently showing one
+        if (!activeDriverComplaintPoll && pendingDriverComplaintPolls.length > 0) {
+            const candidate = pendingDriverComplaintPolls.find(p => !isPollDismissedThisSession(p));
+            if (candidate) {
+                const remaining = Math.max(0, pendingDriverComplaintPolls.length - 1);
+                triggerDriverComplaintPollDisplay(candidate, remaining);
             }
+        } else if (activeDriverComplaintPoll) {
+            updateComplaintMoreIndicator(Math.max(0, pendingDriverComplaintPolls.length - 1));
         }
     } catch (error) {
         console.warn("Active alerts check error:", error);
@@ -2140,6 +2447,11 @@ async function answerDriverComplaintPoll(answer) {
                 const alertEl = document.getElementById("driverComplaintAlert");
                 if (alertEl) alertEl.classList.remove("show");
                 activeDriverComplaintPoll = null;
+                pendingDriverComplaintPolls = pendingDriverComplaintPolls.filter(p => {
+                    const nId = Number(p.id || p.notificationId);
+                    return !currentPoll.notificationId || nId !== currentPoll.notificationId;
+                });
+                updateDriverPollsBadge(pendingDriverComplaintPolls.length);
                 return;
             }
             throw new Error(data.detail || "Failed to submit response");
@@ -2166,6 +2478,36 @@ async function answerDriverComplaintPoll(answer) {
 
         activeDriverComplaintPoll = null;
 
+        if (currentPoll.notificationId) dismissedPollIds.delete(currentPoll.notificationId);
+        if (currentPoll.complaintId) {
+            dismissedPollIds.delete(currentPoll.complaintId);
+            dismissedPollIds.delete(`c_${currentPoll.complaintId}`);
+        }
+
+        // Remove from pendingDriverComplaintPolls and update badge
+        pendingDriverComplaintPolls = pendingDriverComplaintPolls.filter(p => {
+            const nId = Number(p.id || p.notificationId);
+            const rawP = p.payload || p.data || {};
+            let parsed = rawP;
+            if (typeof rawP === "string") {
+                try { parsed = JSON.parse(rawP || "{}"); } catch (_) { parsed = {}; }
+            }
+            const cId = Number(parsed.complaint_id || parsed.verification_id || p.complaint_id || p.verification_id);
+            if (currentPoll.notificationId && nId === currentPoll.notificationId) return false;
+            if (currentPoll.complaintId && cId === currentPoll.complaintId) return false;
+            return true;
+        });
+        updateDriverPollsBadge(pendingDriverComplaintPolls.length);
+
+        // If drawer modal happens to be open, re-render its list
+        const pollsModal = document.getElementById("driverPollsModal");
+        if (pollsModal && !pollsModal.classList.contains("hidden")) {
+            renderDriverPollsList();
+        }
+
+        // NOTE: We do NOT automatically trigger the next pending poll popup here.
+        // The student can review any remaining polls at their own pace via "Driver Polls" drawer.
+
         if (typeof KambusNotify !== "undefined") {
             KambusNotify.notify({
                 type: "success",
@@ -2189,6 +2531,252 @@ async function answerDriverComplaintPoll(answer) {
     }
 }
 window.answerDriverComplaintPoll = answerDriverComplaintPoll;
+
+// ========================================================================
+// DRIVER POLLS DRAWER LIST VIEW
+// ========================================================================
+
+function openDriverPollsModal() {
+    const modal = document.getElementById("driverPollsModal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    renderDriverPollsList();
+}
+window.openDriverPollsModal = openDriverPollsModal;
+
+function closeDriverPollsModal() {
+    const modal = document.getElementById("driverPollsModal");
+    if (modal) {
+        modal.classList.add("hidden");
+    }
+}
+window.closeDriverPollsModal = closeDriverPollsModal;
+
+function renderDriverPollsList() {
+    const container = document.getElementById("driverPollsBody");
+    if (!container) return;
+
+    if (!pendingDriverComplaintPolls || pendingDriverComplaintPolls.length === 0) {
+        container.innerHTML = `
+            <div style="padding: 40px 20px; text-align: center;">
+                <div style="width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: #f0fdf4; border: 1.5px solid #bbf7d0; display: flex; align-items: center; justify-content: center; color: #16a34a;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 24px; height: 24px;"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">All Caught Up!</p>
+                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #64748b; line-height: 1.4;">No pending corroboration polls at this time.</p>
+            </div>
+        `;
+        return;
+    }
+
+    const cardsHtml = pendingDriverComplaintPolls.map((poll, index) => {
+        let payload = {};
+        const rawPayload = poll.payload || poll.data || {};
+        try {
+            payload = typeof rawPayload === "string" ? JSON.parse(rawPayload || "{}") : (rawPayload || {});
+        } catch (_) {}
+
+        const complaintId = Number(
+            payload.complaint_id || payload.verification_id ||
+            poll.complaint_id || poll.verification_id || poll.reference_id
+        );
+        const notificationId = Number(poll.id || poll.notificationId) || 0;
+        let driverName = payload.driver_name || poll.driver_name || "Assigned Driver";
+        if (typeof driverName === "string" && (
+            driverName === "Driver #None" ||
+            driverName === "Driver #null" ||
+            driverName === "Driver #undefined" ||
+            driverName.trim() === "Driver #" ||
+            driverName.trim() === "None" ||
+            driverName.trim() === "null"
+        )) {
+            driverName = "Assigned Driver";
+        }
+        const busNumber = payload.bus || payload.bus_number || poll.bus || poll.bus_number || (payload.bus_id ? `Bus #${payload.bus_id}` : "Assigned Bus");
+        const rawReason = payload.reason || payload.category || poll.reason || "other";
+        const rawDescription = payload.description || payload.complaint_text || poll.description || null;
+        const displayText = formatComplaintReason(rawReason, rawDescription, poll.message);
+        const formattedTime = formatComplaintDateTime({ ...payload, ...poll });
+
+        const safeDriverName = (typeof escapeHtml === "function") ? escapeHtml(driverName) : driverName;
+        const safeBusNumber = (typeof escapeHtml === "function") ? escapeHtml(busNumber) : busNumber;
+        const safeDisplayText = (typeof escapeHtml === "function") ? escapeHtml(displayText) : displayText;
+        const safeTime = (typeof escapeHtml === "function") ? escapeHtml(formattedTime) : formattedTime;
+
+        const timeRowHtml = formattedTime ? `
+            <div style="padding: 6px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px; flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
+                <span style="font-size: 11px; font-weight: 800; color: #0f172a;">${safeTime}</span>
+            </div>
+        ` : '';
+
+        const descHtml = (rawDescription && rawDescription.trim() && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
+            ? `<p style="margin: 4px 0 0; font-size: 11px; font-weight: 500; color: #92400e; line-height: 1.35;">${(typeof escapeHtml === "function") ? escapeHtml(rawDescription.trim()) : rawDescription.trim()}</p>`
+            : '';
+
+        return `
+            <div id="driverPollCard_${complaintId}_${notificationId}" style="background: #ffffff; border-radius: 14px; border: 1.5px solid #e2e8f0; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: all .2s ease;">
+                ${timeRowHtml}
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">Driver</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeDriverName}</p>
+                    </div>
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">Bus</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeBusNumber}</p>
+                    </div>
+                </div>
+
+                <div style="border-radius: 10px; border: 1.5px solid #fde68a; background: #fffbeb; padding: 8px 12px;">
+                    <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #92400e; text-transform: uppercase;">Reported Issue</p>
+                    <p style="margin: 0; font-size: 12px; font-weight: 800; color: #78350f;">${safeDisplayText}</p>
+                    ${descHtml}
+                </div>
+
+                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #0f172a; text-align: center;">Have you faced the same problem?</p>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <button type="button"
+                        style="padding: 10px 0; border: none; border-radius: 10px; background: #be123c; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(190,18,60,0.25); transition: opacity .15s ease;"
+                        onclick="answerDriverPollFromList(${complaintId}, ${notificationId}, 'yes', this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 13px; height: 13px;"><polyline points="20 6 9 17 4 12"/></svg>
+                        Yes
+                    </button>
+                    <button type="button"
+                        style="padding: 10px 0; border: none; border-radius: 10px; background: #173541; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(23,53,65,0.20); transition: opacity .15s ease;"
+                        onclick="answerDriverPollFromList(${complaintId}, ${notificationId}, 'no', this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 13px; height: 13px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        No
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    container.innerHTML = cardsHtml;
+}
+window.renderDriverPollsList = renderDriverPollsList;
+
+async function answerDriverPollFromList(complaintId, notificationId, answer, buttonElement) {
+    if (!complaintId) return;
+
+    const token = getToken();
+    if (!token) {
+        if (typeof KambusNotify !== "undefined") {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Session expired",
+                message: "Please login again."
+            });
+        }
+        return;
+    }
+
+    const card = document.getElementById(`driverPollCard_${complaintId}_${notificationId}`);
+    if (card) {
+        card.querySelectorAll("button").forEach(btn => btn.disabled = true);
+        if (buttonElement) buttonElement.textContent = "Submitting...";
+    }
+
+    try {
+        const response = await fetch(`${API_BASE}/student/driver-complaint/verify`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                complaint_id: complaintId,
+                response: answer
+            })
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok && response.status !== 403) {
+            throw new Error(data.detail || "Failed to submit response");
+        }
+
+        if (notificationId) {
+            processedNotificationIds.add(notificationId);
+            try {
+                await fetch(`${API_BASE}/notifications/${notificationId}/read`, {
+                    method: "PATCH",
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+            } catch (err) {
+                console.warn("Mark notification read error:", err);
+            }
+        }
+
+        if (notificationId) dismissedPollIds.delete(notificationId);
+        if (complaintId) {
+            dismissedPollIds.delete(complaintId);
+            dismissedPollIds.delete(`c_${complaintId}`);
+        }
+
+        // Remove from pendingDriverComplaintPolls
+        pendingDriverComplaintPolls = pendingDriverComplaintPolls.filter(p => {
+            const nId = Number(p.id || p.notificationId);
+            const rawP = p.payload || p.data || {};
+            let parsed = rawP;
+            if (typeof rawP === "string") {
+                try { parsed = JSON.parse(rawP || "{}"); } catch (_) { parsed = {}; }
+            }
+            const cId = Number(parsed.complaint_id || parsed.verification_id || p.complaint_id || p.verification_id);
+            if (notificationId && nId === notificationId) return false;
+            if (complaintId && cId === complaintId) return false;
+            return true;
+        });
+        updateDriverPollsBadge(pendingDriverComplaintPolls.length);
+
+        // If the single alert popup happens to be open for this complaint, close it
+        if (activeDriverComplaintPoll && (activeDriverComplaintPoll.complaintId === complaintId || activeDriverComplaintPoll.notificationId === notificationId)) {
+            const alert = document.getElementById("driverComplaintAlert");
+            if (alert) alert.classList.remove("show");
+            activeDriverComplaintPoll = null;
+        }
+
+        // Animate card removal
+        if (card) {
+            card.style.opacity = "0";
+            card.style.transform = "scale(0.95)";
+            setTimeout(() => {
+                if (card.parentNode) card.parentNode.removeChild(card);
+                if (pendingDriverComplaintPolls.length === 0) {
+                    renderDriverPollsList();
+                }
+            }, 200);
+        } else {
+            renderDriverPollsList();
+        }
+
+        if (typeof KambusNotify !== "undefined") {
+            KambusNotify.notify({
+                type: "success",
+                title: "Response submitted",
+                message: "Thank you for helping verify this report."
+            });
+        }
+    } catch (error) {
+        console.error("List poll submit failed:", error);
+        if (card) {
+            card.querySelectorAll("button").forEach(btn => btn.disabled = false);
+            if (buttonElement) buttonElement.textContent = answer === 'yes' ? 'Yes' : 'No';
+        }
+        if (typeof KambusNotify !== "undefined") {
+            KambusNotify.notify({
+                type: "error",
+                title: "Unable to submit",
+                message: error.message || "Please try again."
+            });
+        }
+    }
+}
+window.answerDriverPollFromList = answerDriverPollFromList;
 
 // ========================================================================
 // DRIVER COMPLAINT MODAL HANDLERS
@@ -3239,7 +3827,7 @@ window.updateDrawerHeader = function() {
     const busStopEl = document.getElementById("drawerBusStop");
     const passName = document.getElementById("passStudentName");
     const passBus = document.getElementById("passBusNumber");
-    const passStop = document.getElementById("passPickupPoint");
+    const passStop = document.getElementById("passStopName") || document.getElementById("passPickupPoint");
 
     // Student Name
     let sName = (typeof studentAssignment !== "undefined" && studentAssignment?.student_name) ||
@@ -3279,6 +3867,7 @@ window.openStudentMenuDrawer = function() {
     if (!drawer || !panel) return;
 
     window.updateDrawerHeader();
+    updateDriverPollsBadge(pendingDriverComplaintPolls.length);
 
     drawer.classList.remove("hidden");
     // Force DOM reflow so transition starts reliably
