@@ -792,7 +792,7 @@
                     <div><span>Pickup stop</span><b>${escapeHtml(child.stop_name || "Not assigned")}</b></div>
                 </div>
                 <div class="pd-acts" onclick="event.stopPropagation()">
-                    <button type="button" class="pd-btn" ${isOff ? "disabled" : ""} onclick="window.parentApp?.toggleNotTravelling?.(${index})">${isOff ? "Skipping today" : "Not travelling today"}</button>
+                    <button type="button" class="pd-btn ${isOff ? 'warn' : ''}" onclick="window.parentApp?.toggleNotTravelling?.(${index})">${isOff ? "Resume Travelling" : "Not travelling"}</button>
                     <button type="button" class="pd-btn pri" onclick="window.parentApp?.openTemporaryStop?.(${index})">Change stop</button>
                 </div>
             </article>`;
@@ -1181,10 +1181,12 @@
         const child = linkedChildren[index];
         if (!child) return;
         if (typeof window.markStudentNotTravelling === "function") {
+            const isOff = child.is_travelling_today === false || child.live_status === "not_travelling";
             try {
                 await window.markStudentNotTravelling({
                     studentId: child.student_id || child.id,
                     studentName: child.name,
+                    status: isOff ? "travelling" : "not_travelling",
                     onSuccess: async () => {
                         await fetchMyChildren();
                     }

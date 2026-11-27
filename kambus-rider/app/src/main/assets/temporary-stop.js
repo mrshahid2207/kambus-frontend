@@ -1251,15 +1251,69 @@
         const studentId = options.studentId || null;
         const studentName = options.studentName || null;
         const onSuccess = options.onSuccess || null;
+        const status = options.status || "not_travelling";
+        const startDate = options.startDate || options.start_date || null;
+        const endDate = options.endDate || options.end_date || null;
+        const days = options.days || null;
+
         const token = getAuthToken();
         if (!token) {
             featureNotify("warning", "Session expired", "Please login again.");
             return;
         }
 
+        if (status === "travelling") {
+            const resumeApproved = typeof window.KambusNotify !== "undefined"
+                ? await window.KambusNotify.confirm({
+                    title: "Resume Travelling?",
+                    message: studentName
+                        ? `Resume bus service for ${studentName}? The driver will expect them again.`
+                        : "Resume bus service? The driver will expect you at your stop again.",
+                    confirmText: "Resume",
+                    cancelText: "Cancel"
+                })
+                : confirm(studentName ? `Resume bus service for ${studentName}?` : "Resume bus service?");
+
+            if (!resumeApproved) return;
+
+            try {
+                const payload = { status: "travelling" };
+                if (studentId) payload.student_id = studentId;
+
+                const response = await fetch(`${getApiBase()}/student/travel-status`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || "Unable to cancel not-travelling status");
+
+                featureNotify(
+                    "ok",
+                    "Welcome back!",
+                    studentName ? `${studentName} is marked as travelling again.` : "You are marked as travelling again."
+                );
+
+                if (typeof onSuccess === "function") {
+                    await onSuccess(data);
+                }
+                return data;
+            } catch (error) {
+                featureNotify("error", "Update failed", error.message || "Unable to connect.");
+                throw error;
+            }
+        }
+
+        let dateDesc = "today";
+        if (startDate && endDate) {
+            dateDesc = startDate === endDate ? `on ${startDate}` : `from ${startDate} to ${endDate}`;
+        } else if (days && days > 1) {
+            dateDesc = `for the next ${days} days`;
+        }
+
         const message = studentName
-            ? `We will notify the driver that ${studentName} will not be boarding the bus today.`
-            : "We will notify the driver that you will not be boarding the bus today.";
+            ? `We will notify the driver that ${studentName} will not be boarding the bus ${dateDesc}.`
+            : `We will notify the driver that you will not be boarding the bus ${dateDesc}.`;
 
         const approved = typeof window.KambusNotify !== "undefined"
             ? await window.KambusNotify.confirm({
@@ -1276,6 +1330,9 @@
         try {
             const payload = { status: "not_travelling" };
             if (studentId) payload.student_id = studentId;
+            if (startDate) payload.start_date = startDate;
+            if (endDate) payload.end_date = endDate;
+            if (days) payload.days = days;
 
             const response = await fetch(`${getApiBase()}/student/travel-status`, {
                 method: "POST",
@@ -1288,7 +1345,7 @@
             featureNotify(
                 "ok",
                 "Status updated",
-                studentName ? `Marked ${studentName} as not travelling today.` : "Marked as not travelling today."
+                studentName ? `Marked ${studentName} as not travelling ${dateDesc}.` : `Marked as not travelling ${dateDesc}.`
             );
 
             if (typeof onSuccess === "function") {

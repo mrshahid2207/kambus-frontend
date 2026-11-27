@@ -4069,7 +4069,7 @@ async function verifyStudentPassBackend(queryStr, isManual = false) {
 
     const token = getToken();
     try {
-        console.info("[PassScanner] scan-pass request query:", queryStr, "isManual:", isManual);
+        console.info("[PassScanner] scan-pass request initiated (manual=" + isManual + ")");
         const isJwt = !isManual && (queryStr.match(/\./g) || []).length === 2;
         const payload = {
             latitude: lastPosition ? lastPosition.latitude : null,
@@ -4236,7 +4236,11 @@ async function submitDetourReport() {
             })
         });
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            throw new Error(data.detail || data.message || "Unable to broadcast detour report");
+        }
+
         const banner = document.getElementById("activeDetourBanner");
         const textElem = document.getElementById("activeDetourText");
 
@@ -4261,6 +4265,11 @@ async function submitDetourReport() {
     } catch (err) {
         console.error("Detour report error:", err);
         closeDetourModal();
+        KambusNotify.notify({
+            type: "error",
+            title: t("toast_failed") || "Report Failed",
+            message: err.message || "Unable to broadcast detour."
+        });
     } finally {
         if (submitBtn) {
             submitBtn.disabled = false;
@@ -4332,7 +4341,11 @@ async function submitEmergencySos() {
             })
         });
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            throw new Error(data.detail || data.message || "Unable to dispatch emergency SOS");
+        }
+
         const banner = document.getElementById("activeSosBanner");
         const textElem = document.getElementById("activeSosText");
 
@@ -4355,6 +4368,11 @@ async function submitEmergencySos() {
     } catch (err) {
         console.error("SOS report error:", err);
         closeSosModal();
+        KambusNotify.notify({
+            type: "error",
+            title: t("toast_failed") || "SOS Failed",
+            message: err.message || "Unable to dispatch emergency SOS."
+        });
     } finally {
         if (submitBtn) {
             submitBtn.disabled = false;

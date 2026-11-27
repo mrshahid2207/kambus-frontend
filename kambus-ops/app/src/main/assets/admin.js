@@ -696,9 +696,9 @@
         const activeTripsContainer = document.getElementById("dashboardActiveTrips");
         if (activeTripsContainer) {
             activeTripsContainer.innerHTML = `
-                <div class="p-8 text-center text-xs text-amber-800 bg-amber-50/60 border border-amber-200/80 rounded-xl">
-                    <p class="font-bold text-sm">No Campus Selected</p>
-                    <p class="mt-1 text-slate-500">Please choose a campus from the dropdown in the top navigation to view active trips and dashboard statistics.</p>
+                <div class="p-8 text-center text-xs text-navy bg-surface border border-line rounded-xl shadow-xs">
+                    <p class="font-bold text-sm text-navy">No Campus Selected</p>
+                    <p class="mt-1 text-ink-muted">Please choose a campus from the dropdown in the top navigation to view active trips and dashboard statistics.</p>
                 </div>
             `;
         }
@@ -706,9 +706,9 @@
         const recentAlertsContainer = document.getElementById("dashboardRecentAlerts");
         if (recentAlertsContainer) {
             recentAlertsContainer.innerHTML = `
-                <div class="p-8 text-center text-xs text-amber-800 bg-amber-50/60 border border-amber-200/80 rounded-xl">
-                    <p class="font-bold text-sm">No Campus Selected</p>
-                    <p class="mt-1 text-slate-500">Please choose a campus from the dropdown in the top navigation to view recent alerts.</p>
+                <div class="p-8 text-center text-xs text-navy bg-surface border border-line rounded-xl shadow-xs">
+                    <p class="font-bold text-sm text-navy">No Campus Selected</p>
+                    <p class="mt-1 text-ink-muted">Please choose a campus from the dropdown in the top navigation to view recent alerts.</p>
                 </div>
             `;
         }
@@ -786,13 +786,13 @@
         }
     }
 
-    async function loadDashboard() {
+    async function loadDashboard(isBackground = false) {
         if (isPlatformSuperAdmin() && !getSelectedCampusId()) {
             renderDashboardNoCampusSelected();
             return;
         }
 
-        if (!window.__opsDashboardLoadedFromLogin) {
+        if (!isBackground && !window.__opsDashboardLoadedFromLogin) {
             const initialOps = getInitialOpsDashboard();
             if (initialOps) {
                 window.__opsDashboardLoadedFromLogin = true;
@@ -806,7 +806,9 @@
             renderDashboardData(data);
         } catch (error) {
             console.error("Dashboard load failed:", error);
-            showToast("error", "Error", "Could not refresh overview stats.");
+            if (!isBackground) {
+                showToast("error", "Error", "Could not refresh overview stats.");
+            }
         }
     }
 
@@ -1302,12 +1304,14 @@
         const search = document.getElementById("studentSearchInput")?.value.trim();
         const busId = document.getElementById("studentFilterBus")?.value;
         const travelling = document.getElementById("studentFilterTravelling")?.value;
+        const reallocated = document.getElementById("studentFilterReallocated")?.value;
 
         let query = "/admin/students?";
         const params = [];
         if (search) params.push(`search=${encodeURIComponent(search)}`);
         if (busId) params.push(`bus_id=${busId}`);
         if (travelling) params.push(`travelling=${travelling}`);
+        if (reallocated) params.push(`reallocated=${reallocated}`);
         query += params.join("&");
 
         try {
@@ -1356,7 +1360,19 @@
                                             ${s.bus_number ? `<span class="badge-pill badge-pill-info">Bus ${escapeHtml(s.bus_number)}</span>` : '<span style="color: var(--text-muted); opacity: 0.6;">Unassigned</span>'}
                                         </td>
                                         <td class="p-3.5">
-                                            ${s.stop_name ? `<span class="font-medium" style="color: var(--text);">${escapeHtml(s.stop_name)}</span>` : '<span style="color: var(--text-muted); opacity: 0.6;">No Stop</span>'}
+                                            ${s.stop_name ? `
+                                                <div>
+                                                    <span class="font-medium" style="color: var(--text);">${escapeHtml(s.stop_name)}</span>
+                                                    ${s.is_reallocated ? `
+                                                        <div class="mt-0.5">
+                                                            <span class="badge-pill inline-flex items-center gap-1 font-semibold" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 10px; padding: 2px 6px;">
+                                                                <svg class="w-2.5 h-2.5 fill-current shrink-0" viewBox="0 0 16 16"><path d="M8 1a7 7 0 100 14A7 7 0 008 1zm0 2.5a.75.75 0 01.75.75v4a.75.75 0 01-1.5 0v-4A.75.75 0 018 3.5zm0 8a1 1 0 110-2 1 1 0 010 2z"/></svg>
+                                                                Extra Pickup ${s.source_bus_number ? `(From Bus ${escapeHtml(s.source_bus_number)})` : ''}
+                                                            </span>
+                                                        </div>
+                                                    ` : ''}
+                                                </div>
+                                            ` : '<span style="color: var(--text-muted); opacity: 0.6;">No Stop</span>'}
                                         </td>
                                         <td class="p-3.5">
                                             <span class="badge-pill ${s.travelling_today ? 'badge-pill-success' : 'badge-pill-danger'}">
@@ -1367,9 +1383,15 @@
                                             <button type="button" onclick="window.KambusAdmin.openEditStudentModal(${Number(s.student_id)})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">
                                                 Edit
                                             </button>
-                                            <button type="button" onclick="window.KambusAdmin.openAssignStudentModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">
-                                                Assign
-                                            </button>
+                                            ${s.is_reallocated ? `
+                                                <button type="button" onclick="window.KambusAdmin.openNormalizeStopModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #F59E0B; color: #B45309; background-color: #FFFBEB;" title="Normalize student to a proper stop on this bus route">
+                                                    Normalize
+                                                </button>
+                                            ` : `
+                                                <button type="button" onclick="window.KambusAdmin.openAssignStudentModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">
+                                                    Assign
+                                                </button>
+                                            `}
                                             <button type="button" onclick="window.KambusAdmin.deleteStudent(${s.student_id}, ${jsArg(s.roll_number)})" class="p-1 hover:text-danger transition inline-flex items-center" title="Delete Student" style="color: var(--text-muted);">
                                                 <svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="icons.svg#icon-trash"/></svg>
                                             </button>
@@ -1574,45 +1596,104 @@
         }
     }
 
-    async function openAssignStudentModal(studentId, name, currentBusId, currentStopId) {
+    function onAssignBusChanged() {
+        const busSelect = document.getElementById("assignStudentBusSelect");
+        const stopSelect = document.getElementById("assignStudentStopSelect");
+        if (!busSelect || !stopSelect) return;
+        const selectedBusId = parseInt(busSelect.value);
+        const selectedBus = (cachedBuses || []).find(b => b.bus_id === selectedBusId);
+        const currentVal = stopSelect.value;
+
+        let filteredStops = cachedStops || [];
+        if (selectedBus && selectedBus.route_id) {
+            filteredStops = (cachedStops || []).filter(s => s.route_id === selectedBus.route_id);
+        }
+        stopSelect.innerHTML = `<option value="">-- Select Stop / Unassigned --</option>` +
+            filteredStops.map(s => `<option value="${s.stop_id}">${escapeHtml(s.name)} (${escapeHtml(s.route_name || 'Route ' + s.route_id)})</option>`).join("");
+        if (currentVal && filteredStops.some(s => String(s.stop_id) === String(currentVal))) {
+            stopSelect.value = currentVal;
+        }
+    }
+
+    async function openAssignStudentModal(studentId, name, currentBusId, currentStopId, isNormalize = false) {
         document.getElementById("assignStudentId").value = studentId;
-        document.getElementById("assignStudentName").textContent = `Assigning for: ${name}`;
+        const isNormEl = document.getElementById("assignIsNormalize");
+        if (isNormEl) isNormEl.value = isNormalize ? "true" : "false";
+        document.getElementById("assignStudentName").textContent = `Student: ${name}`;
+
+        const student = (cachedStudents || []).find(s => s.student_id === studentId);
+        const isRealloc = isNormalize || Boolean(student && student.is_reallocated);
+
+        const titleEl = document.getElementById("assignStudentModalTitle");
+        const submitBtn = document.getElementById("assignStudentSubmitBtn");
+        const noticeEl = document.getElementById("assignStudentReallocatedNotice");
+
+        if (isRealloc) {
+            if (titleEl) titleEl.textContent = "Normalize Student Stop";
+            if (submitBtn) submitBtn.textContent = "Normalize Stop";
+            if (noticeEl) {
+                const stopRouteText = student && student.stop_route_name ? ` (${escapeHtml(student.stop_route_name)})` : "";
+                const busNum = student && student.bus_number ? `Bus ${escapeHtml(student.bus_number)}` : "the assigned bus";
+                noticeEl.innerHTML = `<div><strong>Extra Pickup Active:</strong> This student is currently an extra pickup at <em>${escapeHtml(student?.stop_name || 'Stop')}${stopRouteText}</em>. Reassign them to an official stop on <strong>${busNum}</strong> to normalize them and clear the extra pickup badge.</div>`;
+                noticeEl.classList.remove("hidden");
+            }
+        } else {
+            if (titleEl) titleEl.textContent = "Assign Bus & Stop";
+            if (submitBtn) submitBtn.textContent = "Save Assignment";
+            if (noticeEl) noticeEl.classList.add("hidden");
+        }
 
         await Promise.all([loadBusesDropdown(), loadStopsDropdown()]);
 
         const busSelect = document.getElementById("assignStudentBusSelect");
-        const stopSelect = document.getElementById("assignStudentStopSelect");
+        if (busSelect && currentBusId) {
+            busSelect.value = currentBusId;
+            onAssignBusChanged();
+        }
 
-        if (busSelect && currentBusId) busSelect.value = currentBusId;
+        const stopSelect = document.getElementById("assignStudentStopSelect");
         if (stopSelect && currentStopId) stopSelect.value = currentStopId;
 
         document.getElementById("assignStudentModal")?.classList.remove("hidden");
     }
 
+    function openNormalizeStopModal(studentId, name, currentBusId, currentStopId) {
+        openAssignStudentModal(studentId, name, currentBusId, currentStopId, true);
+    }
+
     async function submitAssignStudent(event) {
         event.preventDefault();
         const studentId = document.getElementById("assignStudentId").value;
+        const isNormalize = document.getElementById("assignIsNormalize")?.value === "true";
         const busId = document.getElementById("assignStudentBusSelect").value;
         const stopId = document.getElementById("assignStudentStopSelect").value;
 
         try {
-            await apiRequest(`/admin/students/${studentId}/bus`, {
-                method: "PATCH",
-                body: { bus_id: busId ? parseInt(busId) : null }
-            });
-
-            if (stopId) {
-                await apiRequest(`/admin/students/${studentId}/stop`, {
-                    method: "PATCH",
+            if (isNormalize && stopId) {
+                await apiRequest(`/admin/students/${studentId}/normalize-stop`, {
+                    method: "POST",
                     body: { stop_id: parseInt(stopId) }
                 });
+                showToast("success", "Student Normalized", "Student has been assigned to the route stop. The extra pickup badge has been cleared.");
+            } else {
+                await apiRequest(`/admin/students/${studentId}/bus`, {
+                    method: "PATCH",
+                    body: { bus_id: busId ? parseInt(busId) : null }
+                });
+
+                if (stopId) {
+                    await apiRequest(`/admin/students/${studentId}/stop`, {
+                        method: "PATCH",
+                        body: { stop_id: parseInt(stopId) }
+                    });
+                }
+                showToast("success", "Assigned", "Student bus and stop assignments updated.");
             }
 
-            showToast("success", "Assigned", "Student bus and stop assignments updated.");
             document.getElementById("assignStudentModal")?.classList.add("hidden");
             loadStudents();
         } catch (e) {
-            showToast("error", "Assignment Failed", e.message);
+            showToast("error", isNormalize ? "Normalization Failed" : "Assignment Failed", e.message);
         }
     }
 
@@ -1728,7 +1809,7 @@
         const container = document.getElementById("parentsList");
         if (!container) return;
 
-        const activeCampusId = isPlatformSuperAdmin() ? getSelectedCampusId() : (currentUser?.campus_id || 1);
+        const activeCampusId = isPlatformSuperAdmin() ? getSelectedCampusId() : (getJwtPayload()?.campus_id || 1);
         const activeCampus = (cachedCampuses || []).find(c => c.id === activeCampusId);
         if (activeCampus && (activeCampus.campus_type === 'college' || activeCampus.type === 'college')) {
             container.innerHTML = `
@@ -2482,7 +2563,524 @@
     function getAnnouncementStyle(templateType) {
         const type = String(templateType || "").toUpperCase();
         if (type === "CUSTOM") {
-            return { className: "announcement-card--general", icon: "📢", label: "Custom" };
+            
+    // =========================================================================
+    // SECTION 20: FLEET AI VOICE ASSISTANT (WEBSPEECH STT + TTS + PROPOSE/CONFIRM)
+    // =========================================================================
+
+    let aiSpeechRecognition = null;
+    let isAiListening = false;
+    let isAiSpeechMuted = localStorage.getItem("kambus_ai_speech_muted") === "true";
+    let pendingActionMap = new Map(); // token -> proposal object
+
+    function initAiSpeechRecognition() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            console.warn("[Admin AI] Web Speech Recognition is not supported in this browser.");
+            return null;
+        }
+
+        const recognizer = new SpeechRecognition();
+        recognizer.continuous = false;
+        recognizer.interimResults = true;
+        recognizer.lang = "en-IN"; // English (India / Global fallback)
+
+        recognizer.onstart = () => {
+            isAiListening = true;
+            updateAiListeningUI(true);
+        };
+
+        recognizer.onresult = (event) => {
+            let interimTranscript = "";
+            let finalTranscript = "";
+
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                const item = event.results[i];
+                if (item.isFinal) {
+                    finalTranscript += item[0].transcript;
+                } else {
+                    interimTranscript += item[0].transcript;
+                }
+            }
+
+            const input = document.getElementById("aiTextInput");
+            const statusText = document.getElementById("aiVoiceStatusText");
+            const currentText = (finalTranscript || interimTranscript).trim();
+
+            if (input && currentText) {
+                input.value = currentText;
+            }
+            if (statusText && currentText) {
+                statusText.textContent = '"' + currentText + '"';
+            }
+
+            if (finalTranscript.trim()) {
+                handleAiQuerySubmission(finalTranscript.trim(), true);
+            }
+        };
+
+        recognizer.onerror = (event) => {
+            console.warn("[Admin AI] Speech Recognition error:", event.error);
+            isAiListening = false;
+            updateAiListeningUI(false);
+            if (event.error !== "no-speech" && event.error !== "aborted") {
+                renderAiSystemMessage("Microphone error: " + (event.error || "Unable to capture audio."));
+            }
+        };
+
+        recognizer.onend = () => {
+            isAiListening = false;
+            updateAiListeningUI(false);
+        };
+
+        return recognizer;
+    }
+
+    function updateAiListeningUI(listening) {
+        const statusBar = document.getElementById("aiVoiceStatusBar");
+        const statusText = document.getElementById("aiVoiceStatusText");
+        const micBtn = document.getElementById("aiMicBtn");
+
+        if (listening) {
+            if (statusBar) statusBar.classList.remove("hidden");
+            if (statusText) statusText.textContent = "Listening... Speak your request";
+            if (micBtn) {
+                micBtn.classList.remove("text-teal-300", "bg-navy");
+                micBtn.classList.add("bg-red-600", "text-white", "animate-pulse");
+            }
+        } else {
+            if (statusBar) statusBar.classList.add("hidden");
+            if (micBtn) {
+                micBtn.classList.remove("bg-red-600", "text-white", "animate-pulse");
+                micBtn.classList.add("bg-navy", "text-teal-300");
+            }
+        }
+    }
+
+    function toggleListeningAi() {
+        if (!aiSpeechRecognition) {
+            aiSpeechRecognition = initAiSpeechRecognition();
+        }
+
+        if (!aiSpeechRecognition) {
+            alert("Speech recognition is not supported in this browser. Please type your query.");
+            return;
+        }
+
+        if (isAiListening) {
+            stopListeningAi();
+        } else {
+            // Cancel any ongoing speech synthesis before listening
+            cancelAiSpeech();
+            try {
+                aiSpeechRecognition.start();
+            } catch (err) {
+                console.warn("[Admin AI] Could not start speech recognition:", err);
+            }
+        }
+    }
+
+    function stopListeningAi() {
+        if (aiSpeechRecognition && isAiListening) {
+            try {
+                aiSpeechRecognition.stop();
+            } catch (_) {}
+        }
+        isAiListening = false;
+        updateAiListeningUI(false);
+    }
+
+    function toggleAiSpeechMute() {
+        isAiSpeechMuted = !isAiSpeechMuted;
+        localStorage.setItem("kambus_ai_speech_muted", String(isAiSpeechMuted));
+        updateAiMuteIcon();
+        if (isAiSpeechMuted) {
+            cancelAiSpeech();
+        }
+    }
+
+    function updateAiMuteIcon() {
+        const btn = document.getElementById("aiMuteToggleBtn");
+        const icon = document.getElementById("aiMuteIcon");
+        if (!btn || !icon) return;
+
+        if (isAiSpeechMuted) {
+            btn.title = "Voice Readout: Muted";
+            btn.classList.add("text-rose-400");
+            btn.classList.remove("text-slate-300");
+            icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>';
+        } else {
+            btn.title = "Voice Readout: Enabled";
+            btn.classList.remove("text-rose-400");
+            btn.classList.add("text-slate-300");
+            icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>';
+        }
+    }
+
+    function speakAiAnswer(text) {
+        if (isAiSpeechMuted) return;
+        if (!("speechSynthesis" in window)) return;
+
+        cancelAiSpeech();
+
+        // Clean up markdown/token artifacts for smooth speech readout
+        let speakable = text.replace(/confirmation token [A-Za-z0-9_-]+/gi, "")
+            .replace(/[#*_`]/g, "")
+            .replace(/s+/g, " ")
+            .trim();
+
+        if (!speakable) return;
+
+        const utterance = new SpeechSynthesisUtterance(speakable);
+        utterance.lang = "en-IN";
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
+
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function cancelAiSpeech() {
+        if ("speechSynthesis" in window && window.speechSynthesis.speaking) {
+            window.speechSynthesis.cancel();
+        }
+    }
+
+    function openAiAssistantDrawer() {
+        const drawer = document.getElementById("aiAssistantDrawer");
+        const backdrop = document.getElementById("aiAssistantBackdrop");
+        if (!drawer) return;
+
+        drawer.classList.remove("hidden");
+        if (backdrop) backdrop.classList.remove("hidden");
+
+        requestAnimationFrame(() => {
+            drawer.classList.remove("translate-x-full");
+        });
+
+        updateAiMuteIcon();
+        const input = document.getElementById("aiTextInput");
+        if (input && window.innerWidth >= 640) {
+            input.focus();
+        }
+    }
+
+    function closeAiAssistantDrawer() {
+        const drawer = document.getElementById("aiAssistantDrawer");
+        const backdrop = document.getElementById("aiAssistantBackdrop");
+        if (!drawer) return;
+
+        stopListeningAi();
+        cancelAiSpeech();
+
+        drawer.classList.add("translate-x-full");
+        if (backdrop) backdrop.classList.add("hidden");
+
+        setTimeout(() => {
+            drawer.classList.add("hidden");
+        }, 300);
+    }
+
+    function toggleAiAssistantDrawer() {
+        const drawer = document.getElementById("aiAssistantDrawer");
+        if (!drawer) return;
+        if (drawer.classList.contains("hidden") || drawer.classList.contains("translate-x-full")) {
+            openAiAssistantDrawer();
+        } else {
+            closeAiAssistantDrawer();
+        }
+    }
+
+    function askAiPreset(questionText) {
+        const input = document.getElementById("aiTextInput");
+        if (input) input.value = questionText;
+        handleAiQuerySubmission(questionText, false);
+    }
+
+    function handleAiTextSubmit(event) {
+        if (event) event.preventDefault();
+        const input = document.getElementById("aiTextInput");
+        if (!input) return;
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = "";
+        handleAiQuerySubmission(text, false);
+    }
+
+    async function handleAiQuerySubmission(questionText, isVoiceInitiated = false) {
+        if (!questionText || !questionText.trim()) return;
+        const cleanQuestion = questionText.trim();
+
+        // Stop active listening once query is submitted
+        stopListeningAi();
+
+        // Render user question bubble
+        renderAiUserMessage(cleanQuestion);
+
+        // Show typing indicator in feed
+        const loadingBubbleId = renderAiLoadingIndicator();
+
+        try {
+            const token = getToken();
+            const response = await fetch(applyCampusScope(API_BASE + "/admin/ai/query"), {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + token
+                },
+                body: JSON.stringify({ question: cleanQuestion })
+            });
+
+            removeAiElement(loadingBubbleId);
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                const errMsg = errData.detail || "Unable to process AI query.";
+                renderAiSystemMessage("Error: " + errMsg);
+                return;
+            }
+
+            const data = await response.json();
+            const answer = data.answer || "No response received.";
+
+            // Render AI Response Card
+            renderAiResponseCard(answer);
+
+            // Audio readout: ONLY if voice initiated and not muted
+            if (isVoiceInitiated && !isAiSpeechMuted) {
+                speakAiAnswer(answer);
+            }
+
+        } catch (err) {
+            removeAiElement(loadingBubbleId);
+            console.error("[Admin AI] Query failed:", err);
+            renderAiSystemMessage("Network connection error. Please try again.");
+        }
+    }
+
+    function renderAiUserMessage(text) {
+        const feed = document.getElementById("aiTranscriptFeed");
+        if (!feed) return;
+
+        const msgDiv = document.createElement("div");
+        msgDiv.className = "flex justify-end";
+        msgDiv.innerHTML = `
+            <div class="max-w-[85%] bg-navy-900 text-white p-3 rounded-2xl rounded-br-xs border border-white/10 shadow-xs">
+                <p class="text-[12px] leading-relaxed break-words">${escapeHtml(text)}</p>
+            </div>
+        `;
+        feed.appendChild(msgDiv);
+        scrollAiFeedToBottom();
+    }
+
+    function renderAiLoadingIndicator() {
+        const feed = document.getElementById("aiTranscriptFeed");
+        if (!feed) return null;
+
+        const id = "ai-loading-" + Date.now();
+        const loadingDiv = document.createElement("div");
+        loadingDiv.id = id;
+        loadingDiv.className = "flex justify-start";
+        loadingDiv.innerHTML = `
+            <div class="bg-surface border border-line p-3 rounded-2xl rounded-bl-xs text-ink-muted text-xs flex items-center gap-2 shadow-2xs">
+                <span class="w-2 h-2 rounded-full bg-teal-500 animate-ping"></span>
+                <span class="font-medium text-slate-500">Checking campus operations...</span>
+            </div>
+        `;
+        feed.appendChild(loadingDiv);
+        scrollAiFeedToBottom();
+        return id;
+    }
+
+    function renderAiSystemMessage(text) {
+        const feed = document.getElementById("aiTranscriptFeed");
+        if (!feed) return;
+
+        const div = document.createElement("div");
+        div.className = "p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] leading-normal";
+        div.innerHTML = `<span class="font-bold">Notice:</span> ${escapeHtml(text)}`;
+        feed.appendChild(div);
+        scrollAiFeedToBottom();
+    }
+
+    function renderAiResponseCard(answerText) {
+        const feed = document.getElementById("aiTranscriptFeed");
+        if (!feed) return;
+
+        // Check if this response contains a pending action proposal with a token
+        // Regex matches standard tokens generated by AIPendingAction (alphanumeric/dash/underscore >= 16 chars)
+        const tokenMatch = answerText.match(/confirmation token\s+([A-Za-z0-9_-]{16,})/i);
+        const token = tokenMatch ? tokenMatch[1] : null;
+
+        let displayBody = answerText;
+        let proposalSummary = "";
+
+        if (token) {
+            // Extract the proposed summary before the confirmation sentence
+            const proposedMatch = answerText.match(/Proposed:\s*([^.]+)/i);
+            proposalSummary = proposedMatch ? proposedMatch[1].trim() : "Operational database change proposed";
+            // Strip out raw token from prose body so card stays clean
+            displayBody = answerText.replace(/To confirm,.*confirmation token\s+[A-Za-z0-9_-]+[.]?/i, "").trim();
+        }
+
+        const card = document.createElement("div");
+        card.className = "flex justify-start";
+
+        let confirmActionCardHtml = "";
+        if (token) {
+            confirmActionCardHtml = `
+                <div class="mt-2.5 p-3 rounded-xl bg-amber-50/80 border border-amber-300 text-amber-950 space-y-2">
+                    <div class="flex items-center gap-1.5 font-bold text-[11px] text-amber-900 uppercase tracking-wider">
+                        <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        Confirmation Required
+                    </div>
+                    <p class="text-[12px] font-semibold text-amber-950 leading-snug">
+                        ${escapeHtml(proposalSummary)}
+                    </p>
+                    <p class="text-[10px] text-amber-800 leading-tight">
+                        Requires physical tap to execute. Expires in 5 minutes.
+                    </p>
+                    <div class="pt-1 flex items-center gap-2">
+                        <button type="button" onclick="window.KambusAdmin.confirmAiAction('${token}', this)" class="flex-1 py-2 px-3 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-bold text-[11px] shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            Confirm Action
+                        </button>
+                        <button type="button" onclick="window.KambusAdmin.cancelAiAction('${token}', this)" class="py-2 px-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg font-semibold text-[11px] transition cursor-pointer">
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        card.innerHTML = `
+            <div class="max-w-[92%] bg-surface border border-line p-3.5 rounded-2xl rounded-bl-xs text-ink shadow-2xs space-y-1.5">
+                <div class="flex items-center justify-between gap-2 border-b border-line pb-1.5 text-[10px] text-ink-muted">
+                    <span class="font-bold uppercase tracking-wider text-teal-600 flex items-center gap-1">
+                        <svg class="w-3 h-3 text-teal-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        KAMBUS Fleet Intelligence
+                    </span>
+                    <button type="button" onclick="window.KambusAdmin.repeatAiSpeech(this)" data-speech="${escapeHtml(displayBody)}" class="hover:text-teal-600 transition" title="Listen again">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                    </button>
+                </div>
+                <div class="text-[12px] leading-relaxed text-ink space-y-1">
+                    ${formatAiResponseMarkdown(displayBody)}
+                </div>
+                ${confirmActionCardHtml}
+            </div>
+        `;
+
+        feed.appendChild(card);
+        scrollAiFeedToBottom();
+    }
+
+    function formatAiResponseMarkdown(raw) {
+        if (!raw) return "";
+        let formatted = escapeHtml(raw);
+
+        // Bold formatting
+        formatted = formatted.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-navy-900">$1</strong>');
+        // Bullet points
+        formatted = formatted.replace(/^\s*[-*]\s+(.+)$/gm, '<li class="ml-4 list-disc">$1</li>');
+        // Line breaks
+        formatted = formatted.replace(/\n/g, "<br>");
+
+        return formatted;
+    }
+
+    function repeatAiSpeech(btn) {
+        if (!btn) return;
+        const speechText = btn.getAttribute("data-speech");
+        if (speechText) {
+            speakAiAnswer(speechText);
+        }
+    }
+
+    async function confirmAiAction(token, buttonElem) {
+        if (!token) return;
+
+        if (buttonElem) {
+            buttonElem.disabled = true;
+            buttonElem.innerHTML = `<span class="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin mr-1"></span> Executing...`;
+        }
+
+        try {
+            const apiToken = getToken();
+            // Call dedicated deterministic endpoint POST /admin/ai/confirm-action
+            // Bypasses Gemini completely to guarantee exact execution without LLM-dependency
+            const response = await fetch(applyCampusScope(API_BASE + "/admin/ai/confirm-action"), {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + apiToken
+                },
+                body: JSON.stringify({ token: token })
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                renderAiSystemMessage("Execution failed: " + (errData.detail || "Unable to confirm action."));
+                if (buttonElem) buttonElem.disabled = false;
+                return;
+            }
+
+            const data = await response.json();
+            const resultMsg = data.message || "Action confirmed successfully.";
+
+            // Replace proposal card with verified success state
+            if (buttonElem) {
+                const container = buttonElem.closest(".bg-amber-50\/80") || buttonElem.parentElement;
+                if (container) {
+                    container.className = "mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs flex items-center gap-2";
+                    container.innerHTML = `
+                        <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                        <span class="font-bold text-emerald-900">${escapeHtml(resultMsg)}</span>
+                    `;
+                }
+            }
+
+            // Refresh background operational datasets to reflect the executed change
+            refreshRelevantDatasetsAfterAiAction();
+
+        } catch (err) {
+            console.error("[Admin AI] Action confirmation failed:", err);
+            renderAiSystemMessage("Network error during action execution.");
+            if (buttonElem) buttonElem.disabled = false;
+        }
+    }
+
+    function cancelAiAction(token, buttonElem) {
+        if (buttonElem) {
+            const container = buttonElem.closest(".bg-amber-50\/80") || buttonElem.parentElement;
+            if (container) {
+                container.className = "mt-2 p-2 rounded-lg bg-slate-100 text-slate-500 text-[11px] italic";
+                container.innerHTML = "Action proposal dismissed by operator.";
+            }
+        }
+    }
+
+    function refreshRelevantDatasetsAfterAiAction() {
+        if (typeof loadDashboard === "function") loadDashboard();
+        if (typeof loadBuses === "function") loadBuses();
+        if (typeof loadStudents === "function") loadStudents();
+        if (typeof loadDrivers === "function") loadDrivers();
+        if (typeof loadRoutes === "function") loadRoutes();
+    }
+
+    function removeAiElement(elementId) {
+        if (!elementId) return;
+        const el = document.getElementById(elementId);
+        if (el) el.remove();
+    }
+
+    function scrollAiFeedToBottom() {
+        const feed = document.getElementById("aiTranscriptFeed");
+        if (feed) {
+            feed.scrollTop = feed.scrollHeight;
+        }
+    }
+
+    return { className: "announcement-card--general", icon: "📢", label: "Custom" };
         }
         if (["TEMPLATE_C", "TEMPLATE_H"].includes(type)) {
             return { className: "announcement-card--urgent", icon: "⚠️", label: "Heads up" };
@@ -4285,13 +4883,13 @@
 
         if (!campusId) {
             if (badge) {
-                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs";
-                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>No Campus Selected`;
+                badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-navy-900/60 text-slate-300 border border-slate-600/60 shadow-2xs";
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400 animate-pulse"></span>No Campus Selected`;
                 badge.classList.remove("hidden");
             }
             if (banner) {
-                banner.className = "p-3 rounded-lg border border-amber-200 bg-amber-50/80 text-amber-900 text-xs flex items-center justify-between";
-                banner.innerHTML = `<span><strong>Notice:</strong> No campus currently selected. Select a campus from the top navigation to view operational data.</span>`;
+                banner.className = "p-3.5 rounded-xl border border-line bg-surface text-navy text-xs flex items-center justify-between shadow-xs";
+                banner.innerHTML = `<span class="text-ink-muted"><strong class="text-navy">Notice:</strong> No campus currently selected. Select a campus from the top navigation to view operational data.</span>`;
                 banner.classList.remove("hidden");
             }
             return;
@@ -4303,13 +4901,13 @@
         const typeBadge = isSchool ? '🏫 School' : '🎓 College';
 
         if (badge) {
-            badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${isSchool ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-900 border border-blue-300'} shadow-2xs`;
-            badge.innerHTML = `<span class="w-2 h-2 rounded-full ${isSchool ? 'bg-amber-600' : 'bg-blue-600'}"></span>${escapeHtml(campusName)} &bull; ${typeBadge}`;
+            badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-navy-900 text-white border border-teal-500/40 shadow-2xs";
+            badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-teal-400"></span>${escapeHtml(campusName)} &bull; ${typeBadge}`;
             badge.classList.remove("hidden");
         }
         if (banner) {
-            banner.className = `p-3 rounded-lg border ${isSchool ? 'border-amber-200 bg-amber-50/70 text-amber-900' : 'border-blue-200 bg-blue-50/70 text-blue-900'} text-xs flex items-center justify-between`;
-            banner.innerHTML = `<span>Active Context: <strong>${escapeHtml(campusName)} (ID: ${campusId})</strong> &bull; <span class="font-bold">${typeBadge}</span>. Showing scoped fleet, routes, and ${isSchool ? 'student & parent' : 'student'} data.</span>`;
+            banner.className = "p-3.5 rounded-xl border border-teal-500/25 bg-teal-50/40 text-navy text-xs flex items-center justify-between shadow-xs";
+            banner.innerHTML = `<span>Active Context: <strong class="text-navy">${escapeHtml(campusName)} (ID: ${campusId})</strong> &bull; <span class="font-bold text-teal-700">${typeBadge}</span>. Showing scoped fleet, routes, and ${isSchool ? 'student & parent' : 'student'} data.</span>`;
             banner.classList.remove("hidden");
         }
 
@@ -4332,12 +4930,10 @@
         const container = document.getElementById("superAdminCampusSelectorContainer");
         const mobileBar = document.getElementById("superAdminMobileCampusBar");
         if (container) {
-            container.classList.remove("hidden");
-            container.classList.add("lg:flex");
+            container.classList.add("is-active");
         }
         if (mobileBar) {
-            mobileBar.classList.remove("hidden");
-            mobileBar.classList.add("flex");
+            mobileBar.classList.add("is-active");
         }
 
         const savedCampusId = getSelectedCampusId();
@@ -5061,7 +5657,18 @@
                                         </td>
                                         <td class="p-3.5 text-slate-600">${escapeHtml(formattedTime)}</td>
                                         <td class="p-3.5 text-right">
-                                            <button type="button" onclick="window.KambusAdmin.forceLogoutSession('${escapeHtml(s.role)}', ${Number(s.user_id)})"
+                                            <button type="button" onclick="window.KambusAdmin.forceLogoutSession,
+        toggleAiAssistantDrawer,
+        openAiAssistantDrawer,
+        closeAiAssistantDrawer,
+        toggleListeningAi,
+        stopListeningAi,
+        toggleAiSpeechMute,
+        askAiPreset,
+        handleAiTextSubmit,
+        repeatAiSpeech,
+        confirmAiAction,
+        cancelAiAction('${escapeHtml(s.role)}', ${Number(s.user_id)})"
                                                 class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-[11px] rounded border border-red-200 transition flex items-center gap-1 ml-auto">
                                                 <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="icons.svg#icon-logout"/></svg>
                                                 <span>Force Logout</span>
@@ -5164,11 +5771,12 @@
         loadRoutesDropdown();
         loadStopsDropdown();
 
+        // Auto refresh stats and operational screens
         setInterval(() => {
-            if (activeSection === "dashboard") loadDashboard();
+            if (activeSection === "dashboard") loadDashboard(true);
             if (activeSection === "alerts") loadAlerts();
             if (activeSection === "today-operations") loadTodayOperations();
-        }, 10000);
+        }, 3000);
     });
 
     let cachedMessages = [];
@@ -5392,6 +6000,8 @@
         loadStudents,
         openAddStudentModal,
         openAssignStudentModal,
+        openNormalizeStopModal,
+        onAssignBusChanged,
         submitAssignStudent,
         openEditStudentModal,
         submitEditStudent,

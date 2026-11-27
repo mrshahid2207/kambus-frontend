@@ -242,7 +242,8 @@
                                                 ...payload,
                                                 notificationId: Number(item.dataset.id),
                                                 complaintId: payload.complaint_id || payload.verification_id,
-                                                message: item.querySelector("span")?.textContent?.trim() || null
+                                                message: item.querySelector("span")?.textContent?.trim() || null,
+                                                force: true
                                             });
                                         }
                                     } catch (_) {}
