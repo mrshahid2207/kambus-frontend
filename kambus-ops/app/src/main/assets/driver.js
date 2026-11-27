@@ -3728,6 +3728,11 @@ function openPassScannerModal() {
     const errorCard = document.getElementById("passErrorCard");
     if (errorCard) errorCard.classList.add("hidden");
 
+    const tripWarning = document.getElementById("passScannerTripWarning");
+    if (tripWarning) {
+        tripWarning.classList.toggle("hidden", Boolean(isTripActive));
+    }
+
     const rollInput = document.getElementById("manualRollInput");
     if (rollInput) {
         rollInput.value = "";
@@ -4056,6 +4061,27 @@ async function verifyStudentPassBackend(queryStr, isManual = false) {
         return;
     }
     if (isVerifyingPass) return;
+
+    if (!isTripActive) {
+        const errCard = document.getElementById("passErrorCard");
+        const subBtn = document.getElementById("verifyPassSubmitBtn");
+        if (subBtn) {
+            subBtn.disabled = false;
+            subBtn.textContent = t("verify") || "Verify";
+        }
+        if (errCard) {
+            const errorMsg = document.getElementById("passErrorMsg");
+            if (errorMsg) errorMsg.textContent = "Trip is not active. Please tap 'Start Trip' on dashboard first.";
+            errCard.classList.remove("hidden");
+        }
+        KambusNotify.notify({
+            type: "warning",
+            title: "Trip Not Active",
+            message: "Please tap 'Start Trip' on dashboard first."
+        });
+        return;
+    }
+
     isVerifyingPass = true;
 
     const resultCard = document.getElementById("passResultCard");

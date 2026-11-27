@@ -1253,6 +1253,64 @@ async function loadMyStop(showLoading = true) {
 // STUDENT DASHBOARD UI POPULATION
 // ========================================================================
 
+
+// ========================================================================
+// STUDENT PASS REAL QR GENERATOR
+// ========================================================================
+function renderStudentPassQr() {
+    const qrContainer = document.getElementById("passQrCode");
+    if (!qrContainer) return;
+
+    let roll = "";
+    if (typeof studentAssignment !== "undefined" && studentAssignment?.roll_number) {
+        roll = studentAssignment.roll_number;
+    } else if (typeof cachedStudentProfile !== "undefined" && cachedStudentProfile?.roll_number) {
+        roll = cachedStudentProfile.roll_number;
+    } else {
+        const detailsEl = document.getElementById("passStudentDetails");
+        const match = detailsEl?.textContent?.match(/Roll:\s*([A-Za-z0-9_-]+)/i);
+        if (match && match[1] && match[1] !== "Unavailable") {
+            roll = match[1];
+        }
+    }
+
+    if (!roll) {
+        try {
+            const cached = JSON.parse(localStorage.getItem("kambus_student_dashboard") || "{}");
+            roll = cached.roll_number || "";
+        } catch (_) {}
+    }
+
+    const caption = document.getElementById("passQrRollCaption");
+    if (caption) {
+        caption.textContent = roll ? `Roll: ${roll}` : "";
+    }
+
+    if (!roll) {
+        qrContainer.innerHTML = '<span class="text-xs text-slate-400 font-semibold">Profile Loading...</span>';
+        return;
+    }
+
+    if (typeof QRCode === "undefined") {
+        console.warn("[PassQR] QRCode library not loaded yet");
+        return;
+    }
+
+    qrContainer.innerHTML = "";
+    try {
+        new QRCode(qrContainer, {
+            text: String(roll).trim().toUpperCase(),
+            width: 160,
+            height: 160,
+            colorDark: "#0F172A",
+            colorLight: "#FFFFFF",
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    } catch (e) {
+        console.error("[PassQR] QR generation error:", e);
+    }
+}
+window.renderStudentPassQr = renderStudentPassQr;
 function updateStudentDashboard(data) {
     const busRoute = document.getElementById("studentBusRoute");
     if (busRoute) {
@@ -1294,6 +1352,10 @@ function updateStudentDashboard(data) {
     const passBus = document.getElementById("passBusNumber");
     if (passBus) {
         passBus.textContent = data.bus_number || "Unavailable";
+    }
+
+    if (typeof renderStudentPassQr === "function") {
+        renderStudentPassQr();
     }
 
     window.updateDrawerHeader?.();
