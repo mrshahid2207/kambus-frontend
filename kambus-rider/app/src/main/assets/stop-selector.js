@@ -1292,9 +1292,10 @@
                 await state.context.onSuccess();
                 return;
             }
+            try { localStorage.removeItem("kambus_student_dashboard"); } catch (_) {}
+            if (typeof window.loadStudentBus === "function") await window.loadStudentBus();
             if (typeof window.loadMyStop === "function") await window.loadMyStop(true);
             if (typeof window.loadTemporaryStopChange === "function") await window.loadTemporaryStopChange();
-            if (typeof window.loadStudentBus === "function") await window.loadStudentBus();
         }
 
         async function cancelActiveTempChange() {

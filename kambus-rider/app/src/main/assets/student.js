@@ -1114,7 +1114,9 @@ function applyStopDataFromPayload(stopData) {
     };
     window.assignedStop = assignedStop;
 
-    const assignment = studentAssignment || stopData || {};
+    const assignment = (stopData.bus_number && (!studentAssignment || Number(studentAssignment.bus_id) !== Number(stopData.bus_id)))
+        ? { ...(studentAssignment || {}), bus_id: stopData.bus_id, bus_number: stopData.bus_number }
+        : (studentAssignment || stopData || {});
     const isTemp = assignedStop.is_temporary === true;
 
     const myStopTag = document.querySelector("#myStopCard p.tracking-wider");
