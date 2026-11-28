@@ -1403,7 +1403,12 @@
                                                 Edit
                                             </button>
                                             ${s.is_reallocated ? `
-                                                <button type="button" onclick="window.KambusAdmin.openNormalizeStopModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #F59E0B; color: #B45309; background-color: #FFFBEB;" title="Normalize student to a proper stop on this bus route">
+                                                ${s.source_bus_id ? `
+                                                    <button type="button" onclick="window.KambusAdmin.revertStudentToOriginal(${s.student_id})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #0284C7; color: #0369A1; background-color: #F0F9FF;" title="One-click revert back to original Bus ${escapeHtml(s.source_bus_number || s.source_bus_id)} and stop">
+                                                        Revert
+                                                    </button>
+                                                ` : ''}
+                                                <button type="button" onclick="window.KambusAdmin.openNormalizeStopModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #F59E0B; color: #B45309; background-color: #FFFBEB;" title="Revert to original or assign a different stop on this bus route">
                                                     Normalize
                                                 </button>
                                             ` : `
@@ -1653,7 +1658,15 @@
             if (noticeEl) {
                 const stopRouteText = student && student.stop_route_name ? ` (${escapeHtml(student.stop_route_name)})` : "";
                 const busNum = student && student.bus_number ? `Bus ${escapeHtml(student.bus_number)}` : "the assigned bus";
-                noticeEl.innerHTML = `<div><strong>Extra Pickup Active:</strong> This student is currently an extra pickup at <em>${escapeHtml(student?.stop_name || 'Stop')}${stopRouteText}</em>. Reassign them to an official stop on <strong>${busNum}</strong> to normalize them and clear the extra pickup badge.</div>`;
+                const origBusLabel = student && (student.source_bus_number || student.source_bus_id)
+                    ? `Bus ${escapeHtml(student.source_bus_number || student.source_bus_id)}`
+                    : null;
+                const origStopLabel = escapeHtml(student?.stop_name || "Original Stop");
+                const revertBtnHtml = origBusLabel
+                    ? `<button type="button" onclick="window.KambusAdmin.revertStudentToOriginal(${Number(studentId)})" style="width:100%;margin-top:8px;padding:8px 12px;border-radius:8px;border:none;background:#0284c7;color:#ffffff;font-weight:700;font-size:12px;cursor:pointer;">Revert to Original (${origBusLabel} ? ${origStopLabel})</button>
+                       <div style="margin-top:6px;text-align:center;font-size:10px;color:#92400e;font-weight:600;">Or choose a different official stop on ${busNum} below:</div>`
+                    : "";
+                noticeEl.innerHTML = `<div><strong>Extra Pickup Active:</strong> Currently an extra pickup at <em>${origStopLabel}${stopRouteText}</em> on <strong>${busNum}</strong>.</div>${revertBtnHtml}`;
                 noticeEl.classList.remove("hidden");
             }
         } else {
@@ -1678,6 +1691,20 @@
 
     function openNormalizeStopModal(studentId, name, currentBusId, currentStopId) {
         openAssignStudentModal(studentId, name, currentBusId, currentStopId, true);
+    }
+
+    async function revertStudentToOriginal(studentId) {
+        try {
+            const res = await apiRequest(`/admin/students/${studentId}/normalize-stop`, {
+                method: "POST",
+                body: { revert_to_original: true }
+            });
+            document.getElementById("assignStudentModal")?.classList.add("hidden");
+            showToast("success", "Reverted to Original", res?.message || "Student restored to their original home bus and stop.");
+            loadStudents();
+        } catch (e) {
+            showToast("error", "Revert Failed", e.message);
+        }
     }
 
     async function submitAssignStudent(event) {
@@ -4082,11 +4109,12 @@
 
     async function rejectPermanentStopRequest(requestId) {
         try {
-            const reason = prompt("Enter reason for rejection (optional):");
-            if (reason === null) return;
+            const reason = await prompt("Enter reason for rejection (optional):");
+            if (reason === null || reason === undefined) return;
+            const trimmedReason = typeof reason === "string" ? reason.trim() : String(reason).trim();
             await apiRequest(`/admin/permanent-stop-requests/${requestId}/reject`, {
                 method: "POST",
-                body: JSON.stringify({ reason: reason.trim() || undefined })
+                body: JSON.stringify({ reason: trimmedReason || undefined })
             });
             showToast("info", "Rejected", "Permanent stop change request rejected.");
             loadPermanentStopRequests();
@@ -4683,29 +4711,77 @@
                 return;
             }
 
-            container.innerHTML = alerts.map(a => `
-                <div class="kx-card p-4 ${a.type === 'emergency_sos' ? 'bg-danger/10 border-danger/30' : (a.type === 'detour_alert' ? 'bg-warn/10 border-warn/30' : '')} shadow-xs flex items-start justify-between gap-3">
-                    <div class="min-w-0">
+            container.innerHTML = alerts.map(a => {
+                const isBreakdown = a.type === "bus_breakdown";
+                const isSos = a.type === "emergency_sos";
+                const isDetour = a.type === "detour_alert";
+                const cardStyle = isBreakdown
+                    ? "bg-danger/10 border-danger/40 ring-1 ring-danger/20"
+                    : (isSos ? "bg-danger/10 border-danger/30" : (isDetour ? "bg-warn/10 border-warn/30" : ""));
+                const iconSvg = (isBreakdown || isSos)
+                    ? '<svg class="w-4 h-4 text-danger shrink-0" aria-hidden="true"><use href="icons.svg#icon-alert"/></svg>'
+                    : (isDetour ? '<svg class="w-4 h-4 text-warn shrink-0" aria-hidden="true"><use href="icons.svg#icon-route"/></svg>' : '<svg class="w-4 h-4 text-navy shrink-0" aria-hidden="true"><use href="icons.svg#icon-bell"/></svg>');
+
+                return `
+                <div class="kx-card p-4 ${cardStyle} shadow-xs flex items-start justify-between gap-3">
+                    <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
-                            <span class="flex items-center justify-center w-5 h-5">${a.type === "emergency_sos" ? '<svg class="w-4 h-4 text-danger shrink-0" aria-hidden="true"><use href="icons.svg#icon-alert"/></svg>' : (a.type === "detour_alert" ? '<svg class="w-4 h-4 text-warn shrink-0" aria-hidden="true"><use href="icons.svg#icon-route"/></svg>' : '<svg class="w-4 h-4 text-navy shrink-0" aria-hidden="true"><use href="icons.svg#icon-bell"/></svg>')}</span>
-                            <h4 class="text-xs font-black ${a.type === 'emergency_sos' ? 'text-danger' : 'text-slate-900'}">${escapeHtml(a.title)}</h4>
+                            <span class="flex items-center justify-center w-5 h-5">${iconSvg}</span>
+                            <h4 class="text-xs font-black ${isBreakdown || isSos ? 'text-danger' : 'text-slate-900'}">${escapeHtml(a.title)}</h4>
+                            ${isBreakdown ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-danger text-white">Breakdown</span>' : ''}
                         </div>
                         <p class="text-xs text-slate-700 mt-1">${escapeHtml(a.message)}</p>
-                        <div class="flex items-center gap-3 text-[11px] text-slate-500 mt-2">
+
+                        ${isBreakdown && (a.latitude != null && a.longitude != null) ? `
+                            <div class="mt-2 text-xs">
+                                <a href="https://maps.google.com/?q=${a.latitude},${a.longitude}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-danger hover:underline">
+                                    <span>📍 Map: (${Number(a.latitude).toFixed(4)}, ${Number(a.longitude).toFixed(4)})</span>
+                                </a>
+                            </div>
+                        ` : ''}
+
+                        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-2">
                             ${a.bus_number ? `<span>Bus: <strong>${escapeHtml(a.bus_number)}</strong></span>` : ''}
                             ${a.driver_name ? `<span>Driver: <strong>${escapeHtml(a.driver_name)}</strong></span>` : ''}
+                            ${isBreakdown && a.reassigned_count != null ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">Reassigned: ${a.reassigned_count}</span>` : ''}
+                            ${isBreakdown && a.shortfall_count ? `<span class="px-1.5 py-0.5 rounded bg-danger/10 text-danger font-semibold border border-danger/20">Shortfall: ${a.shortfall_count}</span>` : ''}
                             <span>Time: ${formatDateTime(a.created_at)}</span>
                         </div>
                     </div>
-                    ${!a.is_read ? `
-                        <button onclick="window.KambusAdmin.acknowledgeAlert(${a.id})" class="px-3 py-1.5 bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 rounded text-xs font-bold shadow-2xs shrink-0">
-                            Acknowledge
-                        </button>
-                    ` : '<span class="text-[11px] font-bold text-slate-400 shrink-0">Acknowledged</span>'}
+                    <div class="flex flex-col items-end gap-2 shrink-0">
+                        ${isBreakdown && a.shortfall_count > 0 && a.bus_id ? `
+                            <button type="button" onclick="window.KambusAdmin.dispatchReplacementForBreakdown(${a.bus_id})" class="px-2.5 py-1.5 bg-danger text-white hover:opacity-90 rounded text-xs font-bold shadow-xs flex items-center gap-1">
+                                <span>🚌 Dispatch Replacement</span>
+                            </button>
+                        ` : ''}
+                        ${!a.is_read ? `
+                            <button onclick="window.KambusAdmin.acknowledgeAlert(${a.id})" class="px-3 py-1.5 bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 rounded text-xs font-bold shadow-2xs">
+                                Acknowledge
+                            </button>
+                        ` : '<span class="text-[11px] font-bold text-slate-400">Acknowledged</span>'}
+                    </div>
                 </div>
-            `).join("");
+            `;
+            }).join("");
         } catch (error) {
             container.innerHTML = `<div class="p-4 text-xs text-red-500">Failed to load alerts: ${escapeHtml(error.message)}</div>`;
+        }
+    }
+
+    function dispatchReplacementForBreakdown(busId) {
+        showSection("section-announcements");
+        const templateSelect = document.getElementById("announcementTemplateSelect");
+        if (templateSelect) {
+            templateSelect.value = "TEMPLATE_B";
+            updateAnnouncementTemplateFields();
+            setTimeout(() => {
+                const sourceSelect = document.getElementById("annFieldSourceBus");
+                if (sourceSelect) {
+                    sourceSelect.value = String(busId);
+                    previewAnnouncementText();
+                    calculateAffectedStudents();
+                }
+            }, 100);
         }
     }
 
@@ -4853,7 +4929,11 @@
                         return;
                     }
 
-                    if (data.type === "emergency_sos") {
+                    if (data.type === "bus_breakdown") {
+                        showToast("error", data.title || "🚨 BUS BREAKDOWN REPORTED", data.message);
+                        loadDashboard();
+                        loadAlerts();
+                    } else if (data.type === "emergency_sos") {
                         showToast("error", data.title || "URGENT EMERGENCY SOS", data.message);
                         loadDashboard();
                         loadAlerts();
@@ -5815,7 +5895,17 @@
     }
 
     async function forceLogoutSession(role, userId) {
-        if (!confirm(`Are you sure you want to force logout this ${role}? Their active session will be invalidated immediately.`)) {
+        const message = "Are you sure you want to force log out this user? Their active session will be invalidated immediately.";
+        const confirmed = (typeof KambusNotify !== "undefined" && typeof KambusNotify.confirm === "function")
+            ? await KambusNotify.confirm({
+                title: "Force Log Out",
+                message,
+                confirmText: "Confirm",
+                cancelText: "Cancel",
+                danger: true
+            })
+            : await confirm(message);
+        if (!confirmed) {
             return;
         }
 
@@ -5989,12 +6079,15 @@
                             </div>
                         ` : ''}
 
-                        <div id="replyForm-${m.id}" class="hidden mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-                            <label for="replyInput-${m.id}" class="block text-xs font-semibold text-slate-700">Write reply to student:</label>
-                            <textarea id="replyInput-${m.id}" rows="3" class="w-full p-2 text-xs border border-slate-300 rounded focus:border-brand focus:outline-none" placeholder="Type your response...">${escapeHtml(m.reply || '')}</textarea>
-                            <div class="flex items-center justify-end gap-2">
-                                <button type="button" onclick="window.KambusAdmin.toggleReplyForm(${m.id})" class="px-3 py-1 text-xs text-slate-600 hover:text-slate-800">Cancel</button>
-                                <button type="button" onclick="window.KambusAdmin.submitMessageReply(${m.id})" class="px-3 py-1 bg-brand text-white text-xs font-semibold rounded hover:bg-brand/90">Send Reply</button>
+                        <div id="replyForm-${m.id}" class="hidden mt-2 p-4 bg-white border-2 border-brand/20 rounded-xl space-y-3 shadow-lg">
+                            <div class="flex items-center justify-between mb-1">
+                                <label for="replyInput-${m.id}" class="block text-xs font-bold text-navy uppercase tracking-wider">Reply to ${escapeHtml(m.student_name)}</label>
+                                <button type="button" onclick="window.KambusAdmin.toggleReplyForm(${m.id})" class="text-ink-muted hover:text-ink text-xs">✕ Close</button>
+                            </div>
+                            <textarea id="replyInput-${m.id}" rows="4" class="w-full p-3 text-xs border border-slate-200 rounded-lg focus:border-brand focus:outline-none resize-none bg-slate-50" placeholder="Type your reply to the student...">${escapeHtml(m.reply || '')}</textarea>
+                            <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                                <button type="button" onclick="window.KambusAdmin.toggleReplyForm(${m.id})" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Cancel</button>
+                                <button type="button" onclick="window.KambusAdmin.submitMessageReply(${m.id})" class="px-4 py-2 bg-brand text-white text-xs font-bold rounded-lg hover:bg-brandDark transition shadow-sm">Send Reply</button>
                             </div>
                         </div>
                     </div>
@@ -6128,6 +6221,7 @@
         openAddStudentModal,
         openAssignStudentModal,
         openNormalizeStopModal,
+        revertStudentToOriginal,
         onAssignBusChanged,
         submitAssignStudent,
         openEditStudentModal,
@@ -6198,6 +6292,7 @@
         submitBroadcastAnnouncement,
         cancelAdminBusChange,
         acknowledgeAlert,
+        dispatchReplacementForBreakdown,
         executeGlobalSearch,
         loadMessages,
         markMessageRead,

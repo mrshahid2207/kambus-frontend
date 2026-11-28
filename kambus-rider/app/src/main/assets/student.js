@@ -1429,8 +1429,10 @@ window.renderStudentPassQr = renderStudentPassQr;
 function updateStudentDashboard(data) {
     const busRoute = document.getElementById("studentBusRoute");
     if (busRoute) {
-        const prefix = (data.alternative_bus && !data.admin_change_id) ? "Alternative Bus" : "Bus";
-        busRoute.textContent = `${prefix} ${data.bus_number || "Unavailable"} • ${data.route_name || "Route unavailable"}`;
+        const isAltBus = Boolean(data.alternative_bus && !data.admin_change_id);
+        const prefix = isAltBus ? "Alt Bus" : "Bus";
+        const separator = isAltBus ? " - " : " • ";
+        busRoute.textContent = `${prefix} ${data.bus_number || "Unavailable"}${separator}${data.route_name || "Route unavailable"}`;
     }
 
     const driverName = document.getElementById("driverName");
@@ -3578,7 +3580,7 @@ function updateMissedBusButtonUI() {
     if (activeAlternativeAllotment?.active) {
         button.classList.add("hidden");
         if (subtitle) {
-            subtitle.textContent = `Alternative bus allotted: ${activeAlternativeAllotment.alternative_bus_number || "—"} • ${activeAlternativeAllotment.stop_name || "your stop"}`;
+            subtitle.textContent = `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} allotted • ${activeAlternativeAllotment.stop_name || "your stop"}`;
             subtitle.classList.remove("hidden");
         }
         return;
@@ -3637,7 +3639,7 @@ async function requestAlternativeBus() {
 
     if (activeAlternativeAllotment?.active) {
         closeMissedBusModal();
-        featureNotify("info", "Alternative bus already active", `Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} is already assigned for this journey.`);
+        featureNotify("info", "Alt Bus already active", `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} is already assigned for this journey.`);
         return;
     }
 
@@ -3818,26 +3820,7 @@ function applyStudentFeatureGating() {
         }
     }
 
-    const btnPerm = document.getElementById("drawerPermanentStop") || document.querySelector(`[onclick*="openPermanentStopModal"]`);
-    if (btnPerm) {
-        if (!hasEntitlement("temporary_stop_change")) {
-            btnPerm.classList.add("plan-gated-feature");
-            if (!btnPerm.querySelector(".plan-gate-badge")) {
-                const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-auto mr-1 inline-flex items-center gap-0.5";
-                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
-                const arrow = btnPerm.querySelector(".drawer-item-arrow");
-                if (arrow) {
-                    btnPerm.insertBefore(badge, arrow);
-                } else {
-                    btnPerm.appendChild(badge);
-                }
-            }
-        } else {
-            btnPerm.classList.remove("plan-gated-feature");
-            btnPerm.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
-        }
-    }
+
 }
 
 window.hasEntitlement = hasEntitlement;

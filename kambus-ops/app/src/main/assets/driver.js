@@ -4218,6 +4218,8 @@ window.openDetourModal = openDetourModal;
 function closeDetourModal() {
     const modal = document.getElementById("detourModal");
     if (modal) modal.classList.add("hidden");
+    const errContainer = document.getElementById("detourErrorContainer");
+    if (errContainer) errContainer.classList.add("hidden");
 }
 window.closeDetourModal = closeDetourModal;
 
@@ -4243,6 +4245,10 @@ window.selectDetourDelay = selectDetourDelay;
 
 async function submitDetourReport() {
     const submitBtn = document.getElementById("submitDetourBtn");
+    const errContainer = document.getElementById("detourErrorContainer");
+    const errText = document.getElementById("detourErrorText");
+    if (errContainer) errContainer.classList.add("hidden");
+
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = t("broadcasting");
@@ -4290,11 +4296,15 @@ async function submitDetourReport() {
         });
     } catch (err) {
         console.error("Detour report error:", err);
-        closeDetourModal();
+        // Do NOT close modal on error! Show explicit retry UI.
+        if (errContainer) {
+            if (errText) errText.textContent = err.message || "Failed to broadcast detour.";
+            errContainer.classList.remove("hidden");
+        }
         KambusNotify.notify({
             type: "error",
             title: t("toast_failed") || "Report Failed",
-            message: err.message || "Unable to broadcast detour."
+            message: err.message || "Unable to broadcast detour. Tap Retry to try again."
         });
     } finally {
         if (submitBtn) {
@@ -4332,6 +4342,8 @@ window.openSosModal = openSosModal;
 function closeSosModal() {
     const modal = document.getElementById("sosModal");
     if (modal) modal.classList.add("hidden");
+    const errContainer = document.getElementById("sosErrorContainer");
+    if (errContainer) errContainer.classList.add("hidden");
 }
 window.closeSosModal = closeSosModal;
 
@@ -4347,6 +4359,10 @@ window.selectSosType = selectSosType;
 
 async function submitEmergencySos() {
     const submitBtn = document.getElementById("submitSosBtn");
+    const errContainer = document.getElementById("sosErrorContainer");
+    const errText = document.getElementById("sosErrorText");
+    if (errContainer) errContainer.classList.add("hidden");
+
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = t("transmitting_sos");
@@ -4393,11 +4409,15 @@ async function submitEmergencySos() {
         });
     } catch (err) {
         console.error("SOS report error:", err);
-        closeSosModal();
+        // Do NOT close modal on error! Show explicit retry UI.
+        if (errContainer) {
+            if (errText) errText.textContent = err.message || "Failed to dispatch SOS.";
+            errContainer.classList.remove("hidden");
+        }
         KambusNotify.notify({
             type: "error",
             title: t("toast_failed") || "SOS Failed",
-            message: err.message || "Unable to dispatch emergency SOS."
+            message: err.message || "Unable to dispatch emergency SOS. Tap Retry to try again."
         });
     } finally {
         if (submitBtn) {

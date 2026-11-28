@@ -1083,6 +1083,95 @@
             min-height: 40px;
         }
 
+        /* Premium accessible toggle switches for StopSelector */
+        .kx-switch {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            user-select: none;
+        }
+        .kx-switch-input {
+            position: absolute;
+            opacity: 0;
+            width: 1px;
+            height: 1px;
+            margin: 0;
+            pointer-events: none;
+        }
+        .kx-switch-track {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+            border-radius: 9999px;
+            background: #cbd5e1;
+            box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.14);
+            transition: background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .kx-switch-thumb {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: #ffffff;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .kx-switch-input:checked + .kx-switch-track {
+            background: #0284c7;
+        }
+        .kx-switch-input:checked + .kx-switch-track .kx-switch-thumb {
+            transform: translateX(20px);
+        }
+        .kx-switch-input:focus-visible + .kx-switch-track {
+            outline: 2px solid #0284c7;
+            outline-offset: 2px;
+        }
+        .stop-selector-pin-icon {
+            background: transparent !important;
+            border: none !important;
+        }
+        #stopSelectorFullscreenMap {
+            position: fixed;
+            inset: 0;
+            z-index: 3000;
+            background: #ffffff;
+        }
+        #stopSelectorFullscreenMap:not(.hidden) {
+            display: flex;
+            flex-direction: column;
+        }
+        #stopSelectorFullscreenMap .stop-map-header {
+            position: relative;
+            z-index: 1200;
+            flex-shrink: 0;
+            padding: max(var(--safe-top, 0px), env(safe-area-inset-top, 0px), 38px) 16px 12px 16px;
+            background: #0f172a;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+        #stopSelectorFullscreenMap .stop-map-body {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            overflow: hidden;
+            z-index: 1;
+        }
+        #stopSelectorMapCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
         #passModal .text-xs {
             line-height: 1.35;
         }
@@ -2054,7 +2143,7 @@
             <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16"/><path d="M8 21v-4M16 21v-4"/><line x1="3" y1="3" x2="21" y2="21"/></svg></div>
             <div class="kx-head-text">
                 <h3 class="kx-title">Missed your bus?</h3>
-                <p class="kx-sub">Get an alternative bus for today</p>
+                <p class="kx-sub">Get an alt bus for today</p>
             </div>
             <button type="button" onclick="closeMissedBusModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
@@ -2069,7 +2158,7 @@
 
             <button id="confirmMissedBusBtn" type="button" onclick="requestAlternativeBus()" class="kx-btn kx-btn--primary">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <span>Find My Alternative Bus</span>
+                <span>Find My Alt Bus</span>
             </button>
             <button type="button" onclick="closeMissedBusModal()" class="kx-btn kx-btn--quiet">Cancel</button>
         </div>
@@ -2160,21 +2249,21 @@
 
         <div class="kx-body">
             <!-- Active Status Banner (shown when student is currently marked not travelling) -->
-            <div id="notTravellingActiveBox" class="hidden mb-3 p-3 bg-rose-50 border border-rose-200 rounded-xl">
+            <div id="notTravellingActiveBox" class="hidden mb-3 p-3 rounded-xl" style="background-color: #fff1f2; border: 1px solid #fecdd3; border-radius: 12px;">
                 <div class="flex items-start gap-2.5">
-                    <span class="p-1 rounded-full bg-rose-100 text-rose-600 mt-0.5">
+                    <span class="p-1 rounded-full mt-0.5 shrink-0" style="background-color: #ffe4e6; color: #e11d48;">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
                     </span>
                     <div class="flex-1 min-w-0">
-                        <div class="text-xs font-bold text-rose-900" id="notTravellingActiveTitle">Currently marked as not travelling</div>
-                        <div class="text-[11px] text-rose-700 mt-0.5" id="notTravellingActiveDates">--</div>
+                        <div class="text-xs font-bold" id="notTravellingActiveTitle" style="color: #881337;">Currently marked as not travelling</div>
+                        <div class="text-[11px] mt-0.5" id="notTravellingActiveDates" style="color: #be123c;">--</div>
                     </div>
                 </div>
-                <button type="button" id="btnResumeTravelling" onclick="confirmResumeTravelling()" class="mt-3 w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-sm">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                <button type="button" id="btnResumeTravelling" onclick="confirmResumeTravelling()" class="mt-3 w-full py-2.5 px-3 font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-md" style="background-color: #059669; color: #ffffff; border: 1px solid #047857; border-radius: 10px; padding: 10px 12px; min-height: 40px;">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
                     <span>Resume Travelling (Cancel Skip)</span>
                 </button>
-                <p id="notTravellingRevokeLimitHint" class="hidden text-[11px] text-amber-700 font-medium text-center mt-2">
+                <p id="notTravellingRevokeLimitHint" class="hidden text-[11px] font-medium text-center mt-2" style="color: #b45309;">
                     ⚠️ Weekly revoke limit reached (1 chance per week). Resets on Monday.
                 </p>
             </div>
@@ -2218,104 +2307,256 @@
     </div>
 </div>
 
-<!-- TEMPORARY STOP MODAL -->
-<div id="temporaryStopModal" class="kambus-modal-backdrop hidden">
-    <div class="kx-sheet kx-sheet--sky kx-modal-window kambus-modal-window" style="max-width: 420px; border-radius: 16px !important; max-height: calc(100dvh - 48px); overflow: hidden; margin: auto;">
-        <div class="kx-head">
-            <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
-            <div class="kx-head-text">
-                <h3 class="kx-title">Change pickup stop</h3>
-                <p class="kx-sub">Use a different stop for a few days</p>
-            </div>
-            <button type="button" onclick="closeTemporaryStopModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-        </div>
+<!-- COMPATIBILITY STUB FOR LEGACY QUERIES -->
+<div id="temporaryStopModal" class="hidden"></div>
 
-        <div class="kx-body">
-            <div id="temporaryStopStatus" class="hidden"></div>
-            <div id="temporaryCurrentRoute" class="kx-route">Loading normal route...</div>
-
-            <div class="kx-map">
-                <div id="tempStopPickerMap"></div>
-            </div>
-            <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px" aria-label="Map legend">
-                <span><b style="color:#2563eb">●</b> Normal stop</span>
-                <span><b style="color:#f97316">●</b> Temp/replacement stop (including missed bus)</span>
-                <span><b style="color:#16a34a">●</b> Pickup</span>
-                <button type="button" onclick="setTemporaryMapHeading(false)">Reset north</button>
-                <button type="button" onclick="setTemporaryMapHeading(true)">Follow heading</button>
-            </div>
-            <p id="temporaryRouteMapStatus" role="status" class="text-xs text-slate-600"></p>
-
-            <div>
-                <label for="temporaryRouteView" class="kx-label">Explore bus routes</label>
-                <select id="temporaryRouteView" onchange="setTemporaryRouteView(this.value)" class="kx-input">
-                    <option value="my">My bus</option>
-                </select>
-            </div>
-
-            <div class="kx-seg" aria-label="Temporary stop direction">
-                <button id="temporaryMorningDirectionBtn" type="button" onclick="setTemporaryStopDirection('morning')" class="kx-seg-btn is-active">Morning pickup</button>
-                <button id="temporaryEveningDirectionBtn" type="button" onclick="setTemporaryStopDirection('evening')" class="kx-seg-btn">Evening drop-off</button>
-            </div>
-            <div class="kx-direction-summary">
-                <div><strong>Morning pickup</strong><span id="temporaryMorningSummary">Not selected</span></div>
-                <div><strong>Evening drop-off</strong><span id="temporaryEveningSummary">Not selected</span></div>
-            </div>
-            <p class="text-xs text-slate-600">Choose morning only, evening only, or both. Check each selected location before submitting.</p>
-            <button type="button" onclick="clearTemporaryStopDirection()" class="kx-btn kx-btn--soft kx-btn--sm">Clear this direction</button>
-
-            <div class="kx-seg">
-                <button id="temporaryRegisteredModeBtn" type="button" onclick="setTemporaryStopInputMode('registered')" class="kx-seg-btn">Registered stop</button>
-                <button id="temporaryPinModeBtn" type="button" onclick="setTemporaryStopInputMode('pin')" class="kx-seg-btn is-active">Map pin</button>
-            </div>
-
-            <div id="temporaryRegisteredStopFields" class="hidden kx-stack">
-                <div>
-                    <label for="temporaryRegisteredStop" class="kx-label">Choose stop</label>
-                    <select id="temporaryRegisteredStop" class="kx-input"></select>
-                </div>
-                <button type="button" onclick="checkTemporaryStopRoute()" class="kx-btn kx-btn--soft kx-btn--sm">Check this stop</button>
-            </div>
-
-            <details id="manualCoordinatesDetails" class="kx-details">
-                <summary>Manual coordinates (optional)</summary>
-                <div id="temporaryPinCoordinates" class="kx-coords">
-                    <input id="temporaryPinLatitude" type="number" step="any" placeholder="Latitude" class="kx-input">
-                    <input id="temporaryPinLongitude" type="number" step="any" placeholder="Longitude" class="kx-input">
-                </div>
-            </details>
-            <button id="checkTemporaryPinBtn" type="button" onclick="checkTemporaryStopRoute()" class="kx-btn kx-btn--soft kx-btn--sm">Step 1: Check Location</button>
-
-            <div id="temporaryRouteCheckResult" class="hidden"></div>
-            <div id="temporaryCandidateBuses" class="kx-stack"></div>
-
-            <div id="tempStopPickerLabel" class="kx-pickup">
-                <div class="kx-pickup-label">Selected pickup point</div>
-                <div id="tempStopPickerAddress" class="kx-pickup-address">Tap map to pick location...</div>
-            </div>
-
-            <div class="kx-dates">
-                <div>
-                    <label for="temporaryStartDate" class="kx-label">Start date</label>
-                    <input id="temporaryStartDate" type="date" class="kx-input">
+<!-- UNIFIED STOP SELECTOR MODAL (Bottom Sheet) -->
+<div id="stopSelectorModal" class="kambus-modal-backdrop hidden" style="z-index: 2200;">
+    <div class="kx-sheet kx-sheet--sky kx-modal-window kambus-modal-window" style="max-width: 440px; border-radius: 20px 20px 0 0 !important; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; margin: auto auto 0 auto; box-shadow: 0 -10px 30px rgba(0,0,0,0.25);">
+        
+        <!-- Header -->
+        <div class="kx-head" style="padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; background: #ffffff;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="width: 36px; height: 36px; border-radius: 10px; background: #e0f2fe; color: #0284c7; display: flex; align-items: center; justify-content: center;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width: 20px; height: 20px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                 </div>
                 <div>
-                    <label for="temporaryEndDate" class="kx-label">End date</label>
-                    <input id="temporaryEndDate" type="date" class="kx-input">
+                    <h3 id="stopSelectorTitle" style="margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; line-height: 1.2;">Change Stop</h3>
+                    <p id="stopSelectorSubtitle" style="margin: 2px 0 0; font-size: 11px; font-weight: 500; color: #64748b; line-height: 1.2;">Choose temporary or permanent change</p>
                 </div>
             </div>
-        </div>
-
-        <div class="kx-foot">
-            <button id="confirmTemporaryStopBtn" type="button" onclick="submitTemporaryStopChange()" disabled class="kx-btn kx-btn--primary opacity-50 cursor-not-allowed">
-                Step 2: Confirm
+            <button type="button" onclick="window.StopSelector && window.StopSelector.close()" class="kx-close" aria-label="Close" style="background: #f1f5f9; border-radius: 8px; width: 32px; height: 32px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #64748b;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
-            <button id="cancelTemporaryStopBtn" type="button" onclick="cancelTemporaryStopChange()" class="kx-btn kx-btn--ghost">
-                Remove
+        </div>
+
+        <!-- Mode Segmented Control Tab Bar -->
+        <div style="padding: 12px 20px 4px 20px; background: #ffffff;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; background: #f1f5f9; padding: 4px; border-radius: 12px; gap: 4px; font-size: 12px;">
+                <button id="stopSelectorTabTemp" type="button" onclick="window.StopSelector && window.StopSelector.setMode('temporary')"
+                    class="py-2 rounded-lg text-slate-800 bg-white shadow-xs font-bold transition-all text-center">
+                    ⏱️ Temporary
+                </button>
+                <button id="stopSelectorTabPerm" type="button" onclick="window.StopSelector && window.StopSelector.setMode('permanent')"
+                    class="py-2 rounded-lg text-slate-500 hover:text-slate-800 font-medium transition-all text-center">
+                    📍 Permanent
+                </button>
+            </div>
+        </div>
+
+        <!-- Scrollable Body Content -->
+        <div class="kx-body" style="padding: 16px 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px;">
+            <div id="stopSelectorAlert" class="hidden"></div>
+
+            <!-- ========== TEMPORARY SECTION ========== -->
+            <div id="stopSelectorTempSection" style="display: flex; flex-direction: column; gap: 16px;">
+                <div id="stopSelectorTempActiveBanner" class="hidden"></div>
+
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; font-size: 12px; color: #166534; line-height: 1.4;">
+                    <strong>Instant schedule (no approval needed):</strong> Choose morning only, evening only, or both. No auto-fill between them.
+                </div>
+
+                <!-- Toggles for AM and PM -->
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <!-- Morning Toggle -->
+                    <label for="stopSelectorTempToggleMorning" style="display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; cursor: pointer;">
+                        <span style="font-size: 13px; font-weight: 700; color: #1e293b;">Change morning pickup stop</span>
+                        <span class="kx-switch">
+                            <input id="stopSelectorTempToggleMorning" type="checkbox" checked class="kx-switch-input" onchange="window.StopSelector && window.StopSelector.onTempToggleChanged('morning')">
+                            <span class="kx-switch-track" aria-hidden="true"><span class="kx-switch-thumb"></span></span>
+                        </span>
+                    </label>
+
+                    <!-- Morning Pick Card -->
+                    <div id="stopSelectorTempMorningCard" style="padding: 12px; border: 1.5px solid #0284c7; background: #f0f9ff; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Morning Pickup Stop</span>
+                            <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('temp', 'morning')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                                <span>Full Map</span>
+                            </button>
+                        </div>
+                        <div id="stopSelectorTempMorningPreview" style="font-size: 13px; font-weight: 600; color: #0f172a; padding: 6px 10px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
+                            <span>No stop selected</span>
+                        </div>
+                        <select id="stopSelectorTempMorningSelect" onchange="window.StopSelector && window.StopSelector.onSelectStop('temp', 'morning', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
+                            <option value="">-- Choose Registered Stop --</option>
+                        </select>
+                    </div>
+
+                    <!-- Evening Toggle -->
+                    <label for="stopSelectorTempToggleEvening" style="display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; cursor: pointer;">
+                        <span style="font-size: 13px; font-weight: 700; color: #1e293b;">Change evening drop stop</span>
+                        <span class="kx-switch">
+                            <input id="stopSelectorTempToggleEvening" type="checkbox" class="kx-switch-input" onchange="window.StopSelector && window.StopSelector.onTempToggleChanged('evening')">
+                            <span class="kx-switch-track" aria-hidden="true"><span class="kx-switch-thumb"></span></span>
+                        </span>
+                    </label>
+
+                    <!-- Evening Pick Card -->
+                    <div id="stopSelectorTempEveningCard" class="hidden" style="padding: 12px; border: 1.5px solid #0284c7; background: #f0f9ff; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Evening Drop Stop</span>
+                            <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('temp', 'evening')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                                <span>Full Map</span>
+                            </button>
+                        </div>
+                        <div id="stopSelectorTempEveningPreview" style="font-size: 13px; font-weight: 600; color: #0f172a; padding: 6px 10px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
+                            <span>No stop selected</span>
+                        </div>
+                        <select id="stopSelectorTempEveningSelect" onchange="window.StopSelector && window.StopSelector.onSelectStop('temp', 'evening', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
+                            <option value="">-- Choose Registered Stop --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Route Coverage & Alternate Bus Picker (populated via /student/temporary-stop-change/check-route) -->
+                <div id="stopSelectorTempRouteCheckBox" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
+                    <div id="stopSelectorTempRouteStatus" style="padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1.4;"></div>
+                    <div id="stopSelectorTempCandidateBuses" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+
+                <!-- Date Range -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div>
+                        <label for="stopSelectorTempStartDate" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">Start Date</label>
+                        <input id="stopSelectorTempStartDate" type="date" onchange="window.StopSelector.state.temp.startDate = this.value; window.StopSelector.updateSubmitState();" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
+                    </div>
+                    <div>
+                        <label for="stopSelectorTempEndDate" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">End Date</label>
+                        <input id="stopSelectorTempEndDate" type="date" onchange="window.StopSelector.state.temp.endDate = this.value; window.StopSelector.updateSubmitState();" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== PERMANENT SECTION ========== -->
+            <div id="stopSelectorPermSection" class="hidden" style="display: flex; flex-direction: column; gap: 16px;">
+                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 14px; font-size: 12px; color: #92400e; line-height: 1.4;">
+                    <strong>Mandatory stops:</strong> Both morning pickup and evening drop stops are required.
+                </div>
+
+                <!-- Morning Card (Mandatory) -->
+                <div style="padding: 12px; border: 1.5px solid #0284c7; background: #f0f9ff; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Morning Pickup Stop *</span>
+                        <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('perm', 'morning')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                            <span>Full Map</span>
+                        </button>
+                    </div>
+                    <div id="stopSelectorPermMorningPreview" style="font-size: 13px; font-weight: 600; color: #0f172a; padding: 6px 10px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
+                        <span>No stop selected</span>
+                    </div>
+                    <select id="stopSelectorPermMorningSelect" onchange="window.StopSelector && window.StopSelector.onSelectStop('perm', 'morning', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
+                        <option value="">-- Choose Registered Stop --</option>
+                    </select>
+                </div>
+
+                <!-- Different Drop Toggle -->
+                <label for="stopSelectorPermDiffDropToggle" style="display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; cursor: pointer;">
+                    <div>
+                        <span style="font-size: 13px; font-weight: 700; color: #1e293b; display: block;">Different Drop?</span>
+                        <span style="font-size: 11px; color: #64748b;">Unlock to select a different evening drop-off</span>
+                    </div>
+                    <span class="kx-switch">
+                        <input id="stopSelectorPermDiffDropToggle" type="checkbox" class="kx-switch-input" onchange="window.StopSelector && window.StopSelector.onPermDiffDropChanged(this.checked)">
+                        <span class="kx-switch-track" aria-hidden="true"><span class="kx-switch-thumb"></span></span>
+                    </span>
+                </label>
+
+                <!-- Evening Card (Mandatory; Auto-filled unless toggle ON) -->
+                <div id="stopSelectorPermEveningCard" style="padding: 12px; border: 1.5px solid #cbd5e1; background: #f8fafc; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">Evening Drop Stop *</span>
+                        <button id="stopSelectorPermEveningMapBtn" type="button" disabled onclick="window.StopSelector && window.StopSelector.openFullscreenMap('perm', 'evening')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 8px;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                            <span>Full Map</span>
+                        </button>
+                    </div>
+                    <div id="stopSelectorPermEveningPreview" style="font-size: 13px; font-weight: 600; color: #0f172a; padding: 6px 10px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
+                        <span>No stop selected</span>
+                    </div>
+                    <select id="stopSelectorPermEveningSelect" disabled onchange="window.StopSelector && window.StopSelector.onSelectStop('perm', 'evening', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
+                        <option value="">-- Choose Registered Stop --</option>
+                    </select>
+                </div>
+
+                <!-- Route Coverage & Alternate Bus Picker -->
+                <div id="stopSelectorPermRouteCheckBox" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
+                    <div id="stopSelectorPermRouteStatus" style="padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1.4;"></div>
+                    <div id="stopSelectorPermCandidateBuses" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+
+                <!-- Effective Date & Reason -->
+                <div style="display: grid; grid-template-columns: 1fr; gap: 10px;">
+                    <div>
+                        <label for="stopSelectorPermEffectiveDate" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">Effective Date *</label>
+                        <input id="stopSelectorPermEffectiveDate" type="date" onchange="window.StopSelector.state.perm.effectiveDate = this.value; window.StopSelector.updateSubmitState();" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
+                    </div>
+                    <div>
+                        <label for="stopSelectorPermReason" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">Reason (Optional)</label>
+                        <input id="stopSelectorPermReason" type="text" placeholder="e.g. Relocated residence" oninput="window.StopSelector.state.perm.reason = this.value;" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sheet Footer: Action buttons live inside the sheet -->
+        <div class="kx-foot" style="padding: 14px 20px; border-top: 1px solid #e2e8f0; background: #ffffff; display: flex; flex-direction: column; gap: 8px;">
+            <p id="stopSelectorValidationMsg" class="hidden" style="margin: 0; font-size: 12px; font-weight: 600; color: #dc2626; text-align: center;"></p>
+            <div style="display: flex; gap: 10px;">
+                <button type="button" onclick="window.StopSelector && window.StopSelector.close()" style="flex: 1; min-height: 44px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 12px; font-weight: 700; font-size: 14px; color: #475569; cursor: pointer;">
+                    Cancel
+                </button>
+                <button id="stopSelectorSubmitBtn" type="button" onclick="window.StopSelector && window.StopSelector.submit()" disabled class="opacity-50 cursor-not-allowed" style="flex: 2; min-height: 44px; border: none; background: #0284c7; border-radius: 12px; font-weight: 700; font-size: 14px; color: #ffffff; cursor: pointer;">
+                    Confirm Temporary Stop
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- FULLSCREEN MAP OVERLAY -->
+<div id="stopSelectorFullscreenMap" class="hidden">
+    <!-- Map Header -->
+    <div class="stop-map-header">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <button type="button" onclick="window.StopSelector && window.StopSelector.closeFullscreenMap()" style="background: rgba(255,255,255,0.15); border: none; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #ffffff; cursor: pointer; flex-shrink: 0;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width: 18px; height: 18px;"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <div style="min-width: 0;">
+                <h4 id="stopSelectorMapTitle" style="margin: 0; font-size: 15px; font-weight: 800; color: #ffffff; line-height: 1.2;">Select Stop</h4>
+                <p id="stopSelectorMapSubtitle" style="margin: 2px 0 0; font-size: 11px; font-weight: 500; color: #94a3b8; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Tap a registered stop or drop pin</p>
+            </div>
+        </div>
+        <button type="button" onclick="window.StopSelector && window.StopSelector.closeFullscreenMap()" style="background: none; border: none; color: #94a3b8; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; margin-left: 8px;">
+            Dismiss
+        </button>
+    </div>
+
+    <!-- Map Canvas Container (Full Screen) -->
+    <div class="stop-map-body">
+        <div id="stopSelectorMapCanvas"></div>
+
+        <!-- Floating Selection Card -->
+        <div style="position: absolute; bottom: max(20px, env(safe-area-inset-bottom, 20px)); left: 16px; right: 16px; z-index: 1100; background: #ffffff; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); border: 1px solid #e2e8f0; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="width: 32px; height: 32px; border-radius: 8px; background: #e0f2fe; color: #0284c7; display: flex; align-items: center; justify-content: center; shrink-0;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width: 16px; height: 16px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                </div>
+                <div style="min-width: 0; flex: 1;">
+                    <div id="stopSelectorMapSelectedName" style="font-size: 14px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">No location selected</div>
+                    <div id="stopSelectorMapSelectedCoords" style="font-size: 11px; font-weight: 500; color: #64748b;">Tap a registered stop pin or drop a marker</div>
+                </div>
+            </div>
+            <button id="stopSelectorMapConfirmBtn" type="button" disabled onclick="window.StopSelector && window.StopSelector.confirmFullscreenMapSelection()" style="width: 100%; min-height: 42px; border: none; background: #0284c7; border-radius: 10px; font-weight: 800; font-size: 14px; color: #ffffff; cursor: pointer;">
+                Select This Stop
             </button>
         </div>
     </div>
 </div>
+
 
 <!-- DRIVER COMPLAINT POLL ALERT -->
 <div id="driverComplaintAlert">
@@ -2586,15 +2827,6 @@
                 <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
-            <!-- Permanent Stop Change -->
-            <button id="drawerPermanentStop" type="button" onclick="closeStudentMenuDrawer(); openPermanentStopModal();" class="drawer-menu-item">
-                <div class="drawer-item-icon">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                </div>
-                <span class="drawer-item-label">Permanent Stop Change</span>
-                <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
-            </button>
-
             <!-- Request to Admin -->
             <button id="drawerRequestAdmin" type="button" onclick="closeStudentMenuDrawer(); openMessageAdminModal();" class="drawer-menu-item">
                 <div class="drawer-item-icon">
@@ -2763,113 +2995,8 @@
     </div>
 </div>
 
-<!-- PERMANENT STOP CHANGE MODAL -->
-<div id="permanentStopModal" class="kambus-modal-backdrop hidden" style="z-index: 2100;">
-    <div class="kx-sheet kx-sheet--sky kx-modal-window kambus-modal-window" style="max-width: 420px; border-radius: 16px !important; max-height: calc(100dvh - 48px); overflow: hidden; margin: auto;">
-        <div class="kx-head">
-            <div class="kx-head-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-            </div>
-            <div class="kx-head-text">
-                <h3 class="kx-title">Permanent Stop Change</h3>
-                <p class="kx-sub">Request a permanent change to your assigned stop</p>
-            </div>
-            <button type="button" onclick="closePermanentStopModal()" class="kx-close" aria-label="Close">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-        </div>
-
-        <div class="kx-body">
-            <div id="permanentStopAlert" class="hidden student-modal-alert"></div>
-            <div id="permRequestStatusCard" class="hidden mb-3"></div>
-
-            <div id="permCurrentRoute" class="kx-route">Loading normal route...</div>
-
-            <div class="kx-map">
-                <div id="permStopPickerMap"></div>
-            </div>
-            <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px" aria-label="Map legend">
-                <span><b style="color:#2563eb">●</b> Normal stop</span>
-                <span><b style="color:#f97316">●</b> Custom/temp stop</span>
-                <span><b style="color:#16a34a">●</b> Pickup (morning)</span>
-                <span><b style="color:#dc2626">●</b> Drop-off (evening)</span>
-                <button type="button" onclick="setPermMapHeading(false)">Reset north</button>
-                <button type="button" onclick="setPermMapHeading(true)">Follow heading</button>
-            </div>
-            <p id="permRouteMapStatus" role="status" class="text-xs text-slate-600"></p>
-
-            <div>
-                <label for="permRouteView" class="kx-label">Explore bus routes</label>
-                <select id="permRouteView" onchange="setPermRouteView(this.value)" class="kx-input">
-                    <option value="my">My bus</option>
-                </select>
-            </div>
-
-            <div class="kx-seg" aria-label="Permanent stop direction">
-                <button id="permMorningDirectionBtn" type="button" onclick="setPermStopDirection('morning')" class="kx-seg-btn is-active">Morning pickup</button>
-                <button id="permEveningDirectionBtn" type="button" onclick="setPermStopDirection('evening')" class="kx-seg-btn">Evening drop-off</button>
-            </div>
-            <div class="kx-direction-summary">
-                <div><strong>Morning pickup</strong><span id="permMorningSummary">Not selected</span></div>
-                <div><strong>Evening drop-off</strong><span id="permEveningSummary">Not selected</span></div>
-            </div>
-            <p class="text-xs text-slate-600">Choose morning only, evening only, or both. Check each selected location before submitting.</p>
-            <button type="button" onclick="clearPermStopDirection()" class="kx-btn kx-btn--soft kx-btn--sm">Clear this direction</button>
-
-            <div class="kx-seg">
-                <button id="permRegisteredModeBtn" type="button" onclick="setPermStopInputMode('registered')" class="kx-seg-btn">Registered stop</button>
-                <button id="permPinModeBtn" type="button" onclick="setPermStopInputMode('pin')" class="kx-seg-btn is-active">Map pin</button>
-            </div>
-
-            <div id="permRegisteredStopFields" class="hidden kx-stack">
-                <div>
-                    <label for="permRegisteredStop" class="kx-label">Choose stop</label>
-                    <select id="permRegisteredStop" class="kx-input"></select>
-                </div>
-                <button type="button" onclick="checkPermStopRoute()" class="kx-btn kx-btn--soft kx-btn--sm">Check this stop</button>
-            </div>
-
-            <details id="permManualCoordinatesDetails" class="kx-details">
-                <summary>Manual coordinates (optional)</summary>
-                <div id="permPinCoordinates" class="kx-coords">
-                    <input id="permPinLatitude" type="number" step="any" placeholder="Latitude" class="kx-input">
-                    <input id="permPinLongitude" type="number" step="any" placeholder="Longitude" class="kx-input">
-                </div>
-            </details>
-            <button id="checkPermPinBtn" type="button" onclick="checkPermStopRoute()" class="kx-btn kx-btn--soft kx-btn--sm">Step 1: Check Location</button>
-
-            <div id="permRouteCheckResult" class="hidden"></div>
-            <div id="permCandidateBuses" class="kx-stack"></div>
-
-            <div id="permStopPickerLabel" class="kx-pickup">
-                <div class="kx-pickup-label">Selected stop/location</div>
-                <div id="permStopPickerAddress" class="kx-pickup-address">Tap map to pick location...</div>
-            </div>
-
-            <div class="kx-dates">
-                <div>
-                    <label for="permEffectiveDate" class="kx-label">Effective From *</label>
-                    <input id="permEffectiveDate" type="date" required class="kx-input">
-                </div>
-                <div>
-                    <label for="permReasonNotes" class="kx-label">Reason (Optional)</label>
-                    <input id="permReasonNotes" type="text" placeholder="e.g. Relocated residence" class="kx-input">
-                </div>
-            </div>
-
-            <div class="student-note-card">
-                <strong>Note:</strong> Permanent stop changes are reviewed and approved by the transport administrator. Once approved, your daily bus pass and regular route will automatically update.
-            </div>
-        </div>
-
-        <div class="kx-foot">
-            <button type="button" onclick="closePermanentStopModal()" class="kx-btn kx-btn--ghost">Cancel</button>
-            <button id="btnSubmitPermStop" type="button" onclick="submitPermanentStopChange()" disabled class="kx-btn kx-btn--primary opacity-50 cursor-not-allowed">
-                Step 2: Submit Request
-            </button>
-        </div>
-    </div>
-</div>
+<!-- COMPATIBILITY STUB FOR PERMANENT STOP MODAL -->
+<div id="permanentStopModal" class="hidden"></div>
 
 <!-- MESSAGE ADMIN MODAL (BIDIRECTIONAL CHAT) -->
 <div id="messageAdminModal" class="hidden kambus-modal-backdrop" style="z-index: 2100;">
@@ -2887,7 +3014,7 @@
 
         <div class="kx-body" style="flex: 1; overflow-y: auto; padding-top: 8px; padding-bottom: 8px;">
             <!-- Conversation Thread Container -->
-            <div id="adminMessageHistory" class="space-y-3 min-h-[140px] max-h-[300px] overflow-y-auto pr-1">
+            <div id="adminMessageHistory" class="space-y-3 min-h-[140px] max-h-[280px] overflow-y-auto pr-1" style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;background:#f8fafc;">
                 <div class="p-6 text-center text-xs text-slate-400">Loading conversation history...</div>
             </div>
 
@@ -2907,7 +3034,7 @@
 
                 <div class="kx-row">
                     <button type="button" onclick="closeMessageAdminModal()" class="kx-btn kx-btn--ghost">Close</button>
-                    <button type="button" id="adminMessageSubmitBtn" onclick="submitMessageToAdmin()" class="kx-btn kx-btn--primary">Send Message</button>
+                    <button type="button" id="adminMessageSubmitBtn" onclick="submitMessageToAdmin()" class="kx-btn" style="background:#17333f;color:#fff;border-color:#17333f;">Send Message</button>
                 </div>
             </div>
         </div>
@@ -2922,6 +3049,7 @@
 <script src="notification-center.js"></script>
 <script src="temporary-stop.js"></script>
 <script src="student.js"></script>
+<script src="stop-selector.js"></script>
 
 <script>
     function togglePassModal() {
@@ -3655,6 +3783,8 @@
         if (event.target === notTravellingModal) closeNotTravellingModal();
         if (event.target === complaintModal) closeDriverComplaintModal();
         if (event.target === pollsModal && typeof closeDriverPollsModal === "function") closeDriverPollsModal();
+        const stopSelectorModal = document.getElementById("stopSelectorModal");
+        if (event.target === stopSelectorModal && window.StopSelector) window.StopSelector.close();
         if (event.target === messageModal && typeof closeMessageAdminModal === "function") closeMessageAdminModal();
         if (event.target === profileModal && typeof closeStudentProfileModal === "function") closeStudentProfileModal();
         if (event.target === permModal && typeof closePermanentStopModal === "function") closePermanentStopModal();
@@ -3675,6 +3805,10 @@
         if (messageModal && !messageModal.classList.contains("hidden") && typeof closeMessageAdminModal === "function") closeMessageAdminModal();
         const profileModal = document.getElementById("studentProfileModal");
         if (profileModal && !profileModal.classList.contains("hidden") && typeof closeStudentProfileModal === "function") closeStudentProfileModal();
+        const stopSelectorModal = document.getElementById("stopSelectorModal");
+        if (stopSelectorModal && !stopSelectorModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.close();
+        const mapModal = document.getElementById("stopSelectorFullscreenMap");
+        if (mapModal && !mapModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.closeFullscreenMap();
         const permModal = document.getElementById("permanentStopModal");
         if (permModal && !permModal.classList.contains("hidden") && typeof closePermanentStopModal === "function") closePermanentStopModal();
         const menuDrawer = document.getElementById("studentMenuDrawer");

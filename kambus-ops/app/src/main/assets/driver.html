@@ -768,6 +768,16 @@
                 </div>
             </div>
 
+            <div id="detourErrorContainer" class="hidden p-3 rounded-lg bg-danger/10 border border-danger/20 text-xs text-danger space-y-2">
+                <div class="flex items-center gap-1.5 font-semibold">
+                    <svg class="w-4 h-4 shrink-0 text-danger" aria-hidden="true"><use href="icons.svg#icon-alert"/></svg>
+                    <span id="detourErrorText">Failed to broadcast detour.</span>
+                </div>
+                <button type="button" onclick="submitDetourReport()" class="w-full py-1.5 bg-danger text-white text-xs font-semibold rounded hover:opacity-90 transition-opacity">
+                    Retry Broadcast
+                </button>
+            </div>
+
             <button type="button" id="submitDetourBtn" onclick="submitDetourReport()" class="w-full py-2.5 bg-navy hover:bg-brand text-white text-xs font-semibold rounded-lg transition-colors shadow-xs" data-i18n="broadcast_detour_btn">
                 Broadcast Detour to Students & Admin
             </button>
@@ -817,6 +827,16 @@
                         <svg class="w-3 h-3" aria-hidden="true"><use href="icons.svg#icon-phone"/></svg> 112
                     </a>
                 </div>
+            </div>
+
+            <div id="sosErrorContainer" class="hidden p-3 rounded-lg bg-danger/10 border border-danger/20 text-xs text-danger space-y-2">
+                <div class="flex items-center gap-1.5 font-semibold">
+                    <svg class="w-4 h-4 shrink-0 text-danger" aria-hidden="true"><use href="icons.svg#icon-alert"/></svg>
+                    <span id="sosErrorText">Failed to dispatch SOS.</span>
+                </div>
+                <button type="button" onclick="submitEmergencySos()" class="w-full py-1.5 bg-danger text-white text-xs font-semibold rounded hover:opacity-90 transition-opacity">
+                    Retry Transmission
+                </button>
             </div>
 
             <button type="button" id="submitSosBtn" onclick="submitEmergencySos()" class="w-full py-3 bg-danger hover:opacity-90 text-white text-xs font-semibold rounded-lg transition-opacity flex items-center justify-center gap-2 shadow-xs">
