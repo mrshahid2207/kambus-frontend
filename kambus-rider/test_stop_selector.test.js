@@ -268,6 +268,16 @@ describe('Unified StopSelector Component', () => {
                 loadStudentBus: async () => { refreshedBus = true; }
             };
             global.fetch = async (url, opts) => {
+                if (String(url).includes('/check-route')) {
+                    return {
+                        ok: true,
+                        json: async () => ({
+                            on_route: true,
+                            current_route: { bus_id: 1, bus_number: '1' },
+                            candidate_buses: []
+                        })
+                    };
+                }
                 postedUrl = url;
                 postedBody = JSON.parse(opts.body);
                 return {
@@ -461,6 +471,56 @@ describe('Unified StopSelector Component', () => {
             const check = instance.isTempValid();
             assert.equal(check.valid, false);
             assert.match(check.reason, /No bus travels through this location/i);
+        });
+
+        test('Student on Bus A picking stop on Bus B route resolves target_bus_id to Bus B and blocks while loading', async () => {
+            const origFetch = global.fetch;
+            global.fetch = async (url) => {
+                if (String(url).includes('/check-route')) {
+                    return {
+                        ok: true,
+                        json: async () => ({
+                            on_route: false,
+                            message: 'Your regular bus does not pass through this stop.',
+                            current_route: { bus_id: 1, bus_number: '1' },
+                            candidate_buses: [{ bus_id: 2, bus_number: '2', route_name: 'Route B', is_own_bus: false }]
+                        })
+                    };
+                }
+                return { ok: true, json: async () => ({}) };
+            };
+
+            try {
+                const instance = StopSelector.createStopSelector({ getToken: () => 'tok' });
+                instance.state.myBusId = 1;
+                instance.state.temp.morningEnabled = true;
+                instance.state.temp.startDate = '2026-11-29';
+                instance.state.temp.endDate = '2026-11-30';
+
+                instance.setTempLocation('morning', {
+                    stopId: 201,
+                    latitude: 18.05,
+                    longitude: 79.55,
+                    stopName: 'Stop B1 - Bus 2',
+                    groupedBuses: [{ busId: 2, busNumber: '2', stopId: 201, isMyRoute: false }]
+                });
+
+                // While routeCheck is still in flight, submission must be blocked
+                assert.equal(instance.state.temp.routeCheck.loading, true);
+                const loadingCheck = instance.isTempValid();
+                assert.equal(loadingCheck.valid, false);
+                assert.match(loadingCheck.reason, /Checking bus routes/i);
+
+                await instance.checkRouteCoverage('temp');
+
+                assert.equal(instance.state.temp.routeCheck.onRoute, false);
+                assert.equal(instance.state.temp.candidateBusId, 2);
+                const payload = instance.buildTemporaryPayload();
+                assert.equal(payload.target_bus_id, 2);
+                assert.equal(payload.morning_location.stop_id, 201);
+            } finally {
+                global.fetch = origFetch;
+            }
         });
     });
 });

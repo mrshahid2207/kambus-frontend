@@ -158,6 +158,9 @@
             if (t.startDate > t.endDate) {
                 return { valid: false, reason: "End date must be on or after start date." };
             }
+            if (t.routeCheck && t.routeCheck.loading) {
+                return { valid: false, reason: "Checking bus routes..." };
+            }
             if (t.routeCheck && t.routeCheck.blocked) {
                 return { valid: false, reason: t.routeCheck.message || "No bus passes through the selected stop." };
             }
@@ -186,8 +189,19 @@
                 const e = getDirectionPayload(t.evening);
                 if (e) payload.evening_location = e;
             }
-            if (t.candidateBusId) {
-                payload.target_bus_id = t.candidateBusId;
+            let resolvedBusId = t.candidateBusId;
+            if (!resolvedBusId) {
+                const dirs = [];
+                if (t.morningEnabled && isLocationValid(t.morning)) dirs.push({ dir: "morning", loc: t.morning });
+                if (t.eveningEnabled && isLocationValid(t.evening)) dirs.push({ dir: "evening", loc: t.evening });
+                const offline = buildOfflineCandidatesForDirs(dirs);
+                if (offline && offline.length > 0) {
+                    const pref = offline.find(c => c.is_own_bus) || offline[0];
+                    resolvedBusId = Number(pref.bus_id);
+                }
+            }
+            if (resolvedBusId) {
+                payload.target_bus_id = Number(resolvedBusId);
             }
             if (state.context && state.context.studentId) {
                 payload.student_id = Number(state.context.studentId);
@@ -212,6 +226,9 @@
             }
             if (!p.effectiveDate) {
                 return { valid: false, reason: "Effective date is mandatory." };
+            }
+            if (p.routeCheck && p.routeCheck.loading) {
+                return { valid: false, reason: "Checking bus routes..." };
             }
             if (p.routeCheck && p.routeCheck.blocked) {
                 return { valid: false, reason: p.routeCheck.message || "No bus passes through the selected stop." };
@@ -390,7 +407,15 @@
             return common;
         }
 
-        async function checkRouteCoverage(flow) {
+        function checkRouteCoverage(flow) {
+            const f = state[flow];
+            if (!f) return Promise.resolve();
+            const p = _runRouteCoverageCheck(flow);
+            f._routeCheckPromise = p;
+            return p;
+        }
+
+        async function _runRouteCoverageCheck(flow) {
             const f = state[flow];
             if (!f) return;
 
@@ -589,6 +614,7 @@
             } else if (direction === "evening") {
                 state.temp.evening = locData ? { ...locData } : null;
             }
+            state.temp.candidateBusId = null;
             render();
             checkRouteCoverage("temp");
         }
@@ -1337,6 +1363,9 @@
             }
 
             if (state.mode === "temporary") {
+                if (state.temp.routeCheck && state.temp.routeCheck.loading && state.temp._routeCheckPromise) {
+                    await state.temp._routeCheckPromise;
+                }
                 const check = isTempValid();
                 if (!check.valid) {
                     showInlineAlert("error", check.reason);
@@ -1373,6 +1402,9 @@
                     updateSubmitState();
                 }
             } else {
+                if (state.perm.routeCheck && state.perm.routeCheck.loading && state.perm._routeCheckPromise) {
+                    await state.perm._routeCheckPromise;
+                }
                 const check = isPermValid();
                 if (!check.valid) {
                     showInlineAlert("error", check.reason);
