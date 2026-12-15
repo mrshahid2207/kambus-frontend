@@ -3132,21 +3132,100 @@
             return;
         }
 
-        const etaText = document.getElementById("etaValue")?.textContent?.trim() || "";
-        // A live fallback estimate is rendered as, for example,
-        // "~4 mins • Speed unavailable".  That is still a usable ETA; only
-        // the explicit no-ETA states should hide the wait controls.
-        const etaIsUnavailable = /^(eta(?: temporarily)? unavailable|bus is not travelling)$/i.test(etaText);
-        if (etaIsUnavailable) {
-            if (eligibilityText) eligibilityText.textContent = "Live ETA is currently unavailable.";
-            if (waitOptions) waitOptions.classList.add("hidden");
+        // Ask the server: it applies exactly the rules the request itself is
+        // checked against (ETA window, budget, cooldown, weekly limit, ...),
+        // so the app never offers a wait the server will refuse.
+        if (waitOptions) waitOptions.classList.add("hidden");
+        const eligibility = await fetchWaitEligibility();
+        if (modal.classList.contains("hidden") || waitRequestActiveId !== null) return;
+        if (!eligibility) {
+            if (eligibilityText) eligibilityText.textContent = "Unable to check the bus right now. Please try again.";
+            return;
+        }
+        if (!eligibility.eligible) {
+            if (eligibilityText) eligibilityText.textContent = eligibility.reason || "A wait request isn't possible right now.";
             return;
         }
 
+        const maxMinutes = Math.max(1, Math.min(4, Number(eligibility.max_minutes) || 4));
+        document.querySelectorAll("#waitOptions button").forEach((button, index) => {
+            const allowed = index + 1 <= maxMinutes;
+            button.disabled = !allowed;
+            button.classList.toggle("opacity-50", !allowed);
+            button.classList.toggle("cursor-not-allowed", !allowed);
+        });
         if (eligibilityText) {
-            eligibilityText.textContent = "Bus is approaching your stop. Choose 1-4 minutes.";
+            const eta = Number(eligibility.eta_minutes);
+            const where = eligibility.stop_name ? ` from ${eligibility.stop_name}` : "";
+            const choice = maxMinutes === 1 ? "The bus can wait 1 minute." : `Choose 1-${maxMinutes} minutes.`;
+            eligibilityText.textContent = Number.isFinite(eta)
+                ? `Bus is about ${eta} min${eta === 1 ? "" : "s"} away${where}. ${choice}`
+                : choice;
+        }
+        if (waitOptions) waitOptions.classList.remove("hidden");
+    }
+
+    async function fetchWaitEligibility() {
+        const token = getToken();
+        if (!token) return null;
+        try {
+            const response = await fetch(`${API_BASE}/student/wait-request/eligibility`, {
+                method: "GET",
+                headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` }
+            });
+            if (!response.ok) return null;
+            return await response.json();
+        } catch (error) {
+            return null;
         }
     }
+
+    // Why a request ended as "rejected" (backend close_reason) -> what to tell the student.
+    const WAIT_CLOSE_MESSAGES = {
+        driver_skipped: { title: "Wait request skipped", message: "The driver skipped your wait request." },
+        driver_rejected: { title: "Wait request declined", message: "The driver could not accept your wait request." },
+        missed_stop: { title: "Bus already passed", message: "The bus passed your stop before the request could be accepted." },
+        bus_passed: { title: "Bus already passed", message: "The bus passed your stop before the wait could start." },
+        budget_exhausted: { title: "Wait unavailable", message: "The bus can't wait any longer on this trip." },
+        trip_ended: { title: "Trip ended", message: "The trip ended before the wait could happen." },
+        student_cancelled: { title: "Wait request cancelled", message: "Your wait request was cancelled." }
+    };
+
+    function waitCloseMessage(data) {
+        return WAIT_CLOSE_MESSAGES[data && data.close_reason] ||
+            { title: "Wait request ended", message: "Your wait request is no longer active." };
+    }
+
+    // Re-attach to a request that is still live after an app restart.
+    let waitRestoreCheckedKey = null;
+    async function restoreActiveWaitRequest(tripKey) {
+        if (waitRequestActiveId !== null) return;
+        if (tripKey && tripKey === waitRestoreCheckedKey) return;
+        if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("wait_request")) return;
+        const token = getToken();
+        if (!token) return;
+        try {
+            const response = await fetch(`${API_BASE}/student/wait-request/status`, {
+                method: "GET",
+                headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` }
+            });
+            // 404 = no request at all: nothing to restore for this trip.
+            if (response.status === 404) waitRestoreCheckedKey = tripKey || null;
+            if (!response.ok) return;
+            waitRestoreCheckedKey = tripKey || null;
+            const data = await response.json();
+            if (waitRequestActiveId !== null) return;
+            if (!["pending", "accepted", "waiting"].includes(data.status)) return;
+            waitRequestActiveId = Number(data.request_id);
+            waitRequestLastStatus = data.status;
+            showWaitRequestBanner(data);
+            updateWaitRequestStateUI(data.status, data);
+            startWaitRequestStatusPolling();
+        } catch (error) {}
+    }
+    window.restoreActiveWaitRequest = restoreActiveWaitRequest;
+    window.isStudentWaitActive = () => waitRequestActiveId !== null;
+    window.showActiveWaitButton = () => showWaitRequestBanner();
 
     function closeWaitModal() {
         const modal = document.getElementById("waitModal");
@@ -3271,7 +3350,8 @@
                 stopWaitRequestStatusPolling();
                 updateWaitRequestStateUI("rejected", data);
                 if (waitRequestLastStatus !== "rejected") {
-                    KambusNotify.notify({ type: "warn", title: "Wait request skipped", message: "The driver skipped your wait request." });
+                    const closed = waitCloseMessage(data);
+                    KambusNotify.notify({ type: "warn", title: closed.title, message: closed.message });
                 }
                 waitRequestLastStatus = "rejected";
                 waitRequestActiveId = null;
@@ -3417,8 +3497,9 @@
             cancelBtn?.classList.add("hidden");
             boardedBtn?.classList.remove("hidden");
         } else if (status === "rejected") {
-            title.textContent = "Wait skipped";
-            message.textContent = "The driver skipped this wait request.";
+            const closed = waitCloseMessage(data);
+            title.textContent = closed.title;
+            message.textContent = closed.message;
             cancelBtn?.classList.add("hidden");
             boardedBtn?.classList.add("hidden");
         } else if (status === "completed") {

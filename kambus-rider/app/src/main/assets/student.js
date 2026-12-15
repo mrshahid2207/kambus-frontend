@@ -198,6 +198,9 @@ let lastEtaMinutes = null;
 
 let stoppedSince = null;
 let lastLocationReceivedAt = null;
+// /student/bus knows whether the bus passed *this student's* stop; the shared
+// /buses/{id}/location endpoint does not, so carry it across.
+let studentStopPassed = false;
 let studentAssignmentRequest = 0;
 let wsBusRefreshTimer = null;
 function scheduleWsBusRefresh(delayMs = 2000) {
@@ -214,6 +217,7 @@ function clearStudentAssignmentTracking() {
     busTripActive = false;
     busData = lastKnownLocation = lastKnownSpeed = null;
     lastMovingEtaMinutes = lastEtaMinutes = stoppedSince = lastLocationReceivedAt = null;
+    studentStopPassed = false;
     hasArrivedAtAssignedStop = false;
     assignedStop = null;
     routeStops = [];
@@ -370,7 +374,16 @@ function updateEtaBanner(location) {
         return;
     }
 
-    if (location?.is_waiting === true) {
+    // The bus reports a wait at *some* stop. Only call it "waiting at your stop"
+    // when it is this student's stop; a wait elsewhere delays their ETA instead.
+    const waitStopId = location?.wait_stop_id;
+    const waitingHere = location?.is_waiting === true &&
+        (waitStopId === null || waitStopId === undefined || Number(waitStopId) === Number(assignedStop.id));
+    const waitElsewhereSeconds = (location?.is_waiting === true && !waitingHere)
+        ? Math.max(0, Number(location.wait_remaining_seconds) || 0)
+        : 0;
+
+    if (waitingHere) {
         const remainingSeconds = Number(location.wait_remaining_seconds);
         if (Number.isFinite(remainingSeconds) && remainingSeconds > 0) {
             const remainingMinutes = Math.max(1, Math.ceil(remainingSeconds / 60));
@@ -416,6 +429,22 @@ function updateEtaBanner(location) {
 
         setEtaBanner("Location updating", "ETA temporarily unavailable");
         updateMyStopLive("Updating location…");
+        return;
+    }
+
+    if (waitElsewhereSeconds > 0) {
+        // Bus is parked for another student's wait: ETA = time it still waits
+        // there + the drive from there (last moving estimate, or distance at
+        // the fallback speed). Don't count this as "bus stopped" time.
+        stoppedSince = null;
+        const driveMinutes = Number.isFinite(lastMovingEtaMinutes) && lastMovingEtaMinutes > 0
+            ? lastMovingEtaMinutes
+            : Math.max(1, Math.ceil(distance / ((FALLBACK_SPEED_KMH * 1000) / 60)));
+        const etaWithWait = driveMinutes + Math.ceil(waitElsewhereSeconds / 60);
+        lastEtaMinutes = etaWithWait;
+        const waitPlace = location.wait_stop_name ? `at ${location.wait_stop_name}` : "at an earlier stop";
+        setEtaBanner(`${destinationLabel} • Bus waiting ${waitPlace}`, `~${etaWithWait} mins`, true);
+        updateMyStopLive(`~${etaWithWait} mins`);
         return;
     }
 
@@ -1036,8 +1065,9 @@ async function fetchBusLocation() {
             is_waiting: data.is_waiting === true,
             wait_remaining_seconds: Number.isFinite(remainingSeconds) ? remainingSeconds : null,
             wait_stop_id: data.wait_stop_id ?? null,
+            wait_stop_name: data.wait_stop_name ?? null,
             wait_minutes: data.wait_minutes ?? null,
-            stop_passed: data.stop_passed === true
+            stop_passed: data.stop_passed === true || studentStopPassed
         };
 
         if (!Number.isFinite(locationData.latitude) || !Number.isFinite(locationData.longitude)) {
@@ -1321,6 +1351,13 @@ async function loadStudentBus(forceRefresh = false) {
         assignedBusId = data.bus_id;
         studentAssignment = data;
         busTripActive = data.active_trip === true;
+        studentStopPassed = busTripActive && data.stop_passed === true;
+        // After a restart/reload the app has forgotten an active wait request;
+        // look it up once per trip so its status, countdown, cancel and
+        // "I've boarded" controls come back.
+        if (busTripActive && typeof window.restoreActiveWaitRequest === "function") {
+            window.restoreActiveWaitRequest(`${data.bus_id}:${data.trip_type || ""}`);
+        }
         window.regularStudentAssignment = regularStudentAssignment;
         window.studentAssignment = studentAssignment;
 
@@ -1819,6 +1856,12 @@ function updateWaitRequestButton() {
     if (!btn) return;
 
     const canRequestWait = travelStatusKnown && studentTravellingToday;
+
+    // Keep the "Wait Active" button while a request is live.
+    if (canRequestWait && typeof window.isStudentWaitActive === "function" && window.isStudentWaitActive()) {
+        window.showActiveWaitButton?.();
+        return;
+    }
 
     btn.disabled = !canRequestWait;
     btn.classList.toggle("opacity-60", !canRequestWait);
