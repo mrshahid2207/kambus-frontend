@@ -757,7 +757,7 @@
 
         if (temporaryStopChange?.active) {
             if (cancelBtn) cancelBtn.classList.remove("hidden");
-            if (tempBtnText) tempBtnText.textContent = "Temporary Stop (Active)";
+            if (tempBtnText) tempBtnText.textContent = "Stop Change (Active)";
 
             if (statusBox) {
                 statusBox.className = "kx-notice kx-notice--ok";
@@ -775,7 +775,7 @@
 
         if (temporaryStopChange?.scheduled) {
             if (cancelBtn) cancelBtn.classList.remove("hidden");
-            if (tempBtnText) tempBtnText.textContent = "Temporary Stop (Scheduled)";
+            if (tempBtnText) tempBtnText.textContent = "Stop Change (Scheduled)";
 
             if (statusBox) {
                 statusBox.className = "kx-notice kx-notice--warn";
@@ -793,7 +793,7 @@
 
         if (temporaryStopChange?.pending_approval) {
             if (cancelBtn) cancelBtn.classList.remove("hidden");
-            if (tempBtnText) tempBtnText.textContent = "Temporary Stop (Pending)";
+            if (tempBtnText) tempBtnText.textContent = "Stop Change (Pending)";
             if (statusBox) {
                 statusBox.className = "kx-notice kx-notice--warn";
                 statusBox.innerHTML = `<div class="kx-status-head"><span>Requires Admin Confirmation</span></div>
@@ -804,7 +804,7 @@
         }
 
         if (cancelBtn) cancelBtn.classList.add("hidden");
-        if (tempBtnText) tempBtnText.textContent = "Temporary Stop";
+        if (tempBtnText) tempBtnText.textContent = "Stop Change";
         if (statusBox) {
             statusBox.className = "hidden";
             statusBox.innerHTML = "";
@@ -857,7 +857,7 @@
             <div class="kx-head">
                 <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
                 <div class="kx-head-text">
-                    <h3 class="kx-title" id="temporaryStopModalTitle">Change pickup stop</h3>
+                    <h3 class="kx-title" id="temporaryStopModalTitle">Stop Change</h3>
                     <p class="kx-sub" id="temporaryStopModalSub">Use a different stop for a few days</p>
                 </div>
                 <button type="button" onclick="window.closeTemporaryStopModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
@@ -1012,7 +1012,7 @@
 
         const titleEl = document.getElementById("temporaryStopModalTitle");
         const subEl = document.getElementById("temporaryStopModalSub");
-        if (titleEl) titleEl.textContent = "Change pickup stop";
+        if (titleEl) titleEl.textContent = "Stop Change";
         if (subEl) {
             subEl.textContent = targetContext?.studentName
                 ? `For ${targetContext.studentName} · Use a different stop for a few days`

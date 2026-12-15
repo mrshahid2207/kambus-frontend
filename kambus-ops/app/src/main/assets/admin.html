@@ -1100,6 +1100,13 @@
                         <input type="text" id="studentSearchInput" placeholder="Search by name, roll, or department..." oninput="window.KambusAdmin.loadStudents()" class="w-full text-xs">
                     </div>
                     <div>
+                        <select id="studentFilterStatus" onchange="window.KambusAdmin.loadStudents()" class="w-full text-xs cursor-pointer">
+                            <option value="active">Active Students</option>
+                            <option value="inactive">Deactivated Students</option>
+                            <option value="all">All Students</option>
+                        </select>
+                    </div>
+                    <div>
                         <select id="studentFilterBus" onchange="window.KambusAdmin.loadStudents()" class="w-full text-xs cursor-pointer">
                             <option value="">-- All Buses --</option>
                         </select>

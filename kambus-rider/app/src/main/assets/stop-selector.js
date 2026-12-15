@@ -649,7 +649,7 @@
             if (permSec) permSec.classList.toggle("hidden", isTemp);
 
             if (titleEl) {
-                titleEl.textContent = isTemp ? "Temporary Stop Change" : "Permanent Stop Change";
+                titleEl.textContent = "Stop Change";
             }
             if (subtitleEl) {
                 subtitleEl.textContent = isTemp

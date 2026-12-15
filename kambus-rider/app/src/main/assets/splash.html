@@ -64,12 +64,41 @@
                 userId = localStorage.getItem("kambus_user_id");
             }
 
+            function mergeSessionDashboardCache(storageKey, incoming) {
+                if (!incoming || typeof incoming !== "object") return;
+                let existing = null;
+                try {
+                    const raw = localStorage.getItem(storageKey);
+                    existing = raw ? JSON.parse(raw) : null;
+                } catch (_) {
+                    existing = null;
+                }
+                const inVer = Number(incoming._cache_version || 1);
+                const exVer = existing && typeof existing === "object" ? Number(existing._cache_version || 1) : 0;
+                const inAt = Number(incoming._cached_at || 0);
+                const exAt = existing && typeof existing === "object" ? Number(existing._cached_at || 0) : 0;
+                const sameUser = Boolean(
+                    existing &&
+                    typeof existing === "object" &&
+                    (!existing.user_id || !incoming.user_id || String(existing.user_id) === String(incoming.user_id)) &&
+                    (!existing.student_id || !incoming.student_id || String(existing.student_id) === String(incoming.student_id))
+                );
+                if (!existing || !sameUser || inVer > exVer || (inVer === exVer && inAt > exAt)) {
+                    const stamped = {
+                        ...incoming,
+                        _cache_version: Math.max(2, inVer),
+                        _cached_at: inAt || Date.now()
+                    };
+                    localStorage.setItem(storageKey, JSON.stringify(stamped));
+                }
+            }
+
             if (token && role) {
                 localStorage.setItem("kambus_token", token);
                 localStorage.setItem("kambus_role", role);
                 if (userId) localStorage.setItem("kambus_user_id", userId);
                 if (metadata && metadata.student) {
-                    localStorage.setItem("kambus_student_dashboard", JSON.stringify(metadata.student));
+                    mergeSessionDashboardCache("kambus_student_dashboard", metadata.student);
                 }
                 if (role === "student") {
                     window.location.replace("student.html");

@@ -1824,7 +1824,12 @@ function updateTripTypeControls() {
         if (!button) return;
         const isSelected = selectedTripType === tripType;
         button.setAttribute("aria-pressed", String(isSelected));
-        button.textContent = t(tripType);
+        const labelSpan = button.querySelector?.("[data-i18n]");
+        if (labelSpan) {
+            labelSpan.textContent = t(tripType);
+        } else {
+            button.textContent = t(tripType);
+        }
         button.classList.toggle("bg-navy", isSelected);
         button.classList.toggle("text-white", isSelected);
         button.classList.toggle("border-navy", isSelected);

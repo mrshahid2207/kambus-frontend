@@ -1,5 +1,7 @@
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const path = require('node:path');
 
 // Import the StopSelector component
@@ -521,6 +523,102 @@ describe('Unified StopSelector Component', () => {
             } finally {
                 global.fetch = origFetch;
             }
+        });
+    });
+
+    describe('Stop Change UI Text & Action Button Labels', () => {
+        test('student.html and parent.js display Stop Change entry point while preserving Temporary/Permanent tabs', () => {
+            const studentHtml = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/student.html'), 'utf8');
+            const parentJs = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/parent.js'), 'utf8');
+
+            const btnMatch = studentHtml.match(/<button id="btnTemporaryStop"[\s\S]*?<span class="truncate">([^<]+)<\/span>/);
+            assert.ok(btnMatch, 'Expected #btnTemporaryStop span in student.html');
+            assert.equal(btnMatch[1].trim(), 'Stop Change');
+
+            const modalTitleMatch = studentHtml.match(/<h3 id="stopSelectorTitle"[^>]*>([^<]+)<\/h3>/);
+            assert.ok(modalTitleMatch, 'Expected #stopSelectorTitle in student.html');
+            assert.equal(modalTitleMatch[1].trim(), 'Stop Change');
+
+            assert.match(studentHtml, /<button id="stopSelectorTabTemp"[\s\S]*?Temporary[\s\S]*?<\/button>/);
+            assert.match(studentHtml, /<button id="stopSelectorTabPerm"[\s\S]*?Permanent[\s\S]*?<\/button>/);
+            assert.match(parentJs, /onclick="window\.parentApp\?\.openTemporaryStop\?\.\(\$\{index\}\)">Stop Change<\/button>/);
+        });
+
+        test('StopSelector.render() sets #stopSelectorTitle to Stop Change in both temporary and permanent modes', () => {
+            const origDoc = global.document;
+            const makeEl = () => ({ textContent: '', innerHTML: '', value: '', checked: false, disabled: false, className: '', classList: { add() {}, remove() {}, toggle() {} } });
+            const elMap = {
+                stopSelectorTitle: makeEl(),
+                stopSelectorSubtitle: makeEl(),
+                stopSelectorTabTemp: makeEl(),
+                stopSelectorTabPerm: makeEl(),
+                stopSelectorTempSection: makeEl(),
+                stopSelectorPermSection: makeEl(),
+                stopSelectorSubmitBtn: makeEl(),
+                stopSelectorValidationMsg: makeEl(),
+            };
+            global.document = { getElementById: (id) => elMap[id] || null };
+
+            try {
+                const instance = StopSelector.createStopSelector({});
+                instance.setMode('temporary');
+                assert.equal(elMap.stopSelectorTitle.textContent, 'Stop Change');
+
+                instance.setMode('permanent');
+                assert.equal(elMap.stopSelectorTitle.textContent, 'Stop Change');
+            } finally {
+                global.document = origDoc;
+            }
+        });
+
+        test('temporary-stop.js loadTemporaryStopChange updates #btnTemporaryStop label to Stop Change states without altering status notices', async () => {
+            const src = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/temporary-stop.js'), 'utf8');
+            const makeEl = () => ({ textContent: '', innerHTML: '', className: '', classList: { add() {}, remove() {}, toggle() {} } });
+            const btnSpan = makeEl();
+            const statusBox = makeEl();
+            const cancelBtn = makeEl();
+
+            let nextResponse = {};
+            const win = {
+                KAMBUS_API_BASE: 'https://api.example.test',
+                getToken: () => 'tok',
+                hasEntitlement: () => true,
+            };
+            win.window = win;
+
+            const sandbox = {
+                window: win,
+                document: {
+                    getElementById: (id) => ({
+                        temporaryStopStatus: statusBox,
+                        cancelTemporaryStopBtn: cancelBtn,
+                    }[id] || null),
+                    querySelector: (sel) => (sel === '#btnTemporaryStop span' ? btnSpan : null),
+                    body: { appendChild() {} },
+                },
+                fetch: async () => ({ ok: true, json: async () => nextResponse }),
+                console,
+            };
+            vm.createContext(sandbox);
+            vm.runInContext(src, sandbox);
+
+            nextResponse = { active: false, scheduled: false, pending_approval: false };
+            await win.loadTemporaryStopChange();
+            assert.equal(btnSpan.textContent, 'Stop Change');
+
+            nextResponse = { active: true, start_date: '2026-12-03', end_date: '2026-12-05', temporary_stop_name: 'Hanamkonda' };
+            await win.loadTemporaryStopChange();
+            assert.equal(btnSpan.textContent, 'Stop Change (Active)');
+            assert.match(statusBox.innerHTML, /Temporary Stop Active/);
+
+            nextResponse = { scheduled: true, start_date: '2026-12-06', end_date: '2026-12-08', temporary_stop_name: 'Kazipet' };
+            await win.loadTemporaryStopChange();
+            assert.equal(btnSpan.textContent, 'Stop Change (Scheduled)');
+            assert.match(statusBox.innerHTML, /Temporary Stop Scheduled/);
+
+            nextResponse = { pending_approval: true, temporary_stop_name: 'Subedari' };
+            await win.loadTemporaryStopChange();
+            assert.equal(btnSpan.textContent, 'Stop Change (Pending)');
         });
     });
 });

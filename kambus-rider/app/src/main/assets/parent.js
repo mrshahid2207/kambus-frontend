@@ -820,7 +820,7 @@
                 </div>
                 <div class="pd-acts" onclick="event.stopPropagation()">
                     <button type="button" class="pd-btn ${isOff ? 'warn' : ''}" onclick="window.parentApp?.toggleNotTravelling?.(${index})">${isOff ? "Resume Travelling" : "Not travelling"}</button>
-                    <button type="button" class="pd-btn pri" onclick="window.parentApp?.openTemporaryStop?.(${index})">Change stop</button>
+                    <button type="button" class="pd-btn pri" onclick="window.parentApp?.openTemporaryStop?.(${index})">Stop Change</button>
                 </div>
             </article>`;
         }).join("");

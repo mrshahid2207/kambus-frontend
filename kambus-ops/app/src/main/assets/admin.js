@@ -105,15 +105,16 @@
     function applyCampusScope(endpoint, options = {}) {
         if (!isPlatformSuperAdmin()) return endpoint;
         const method = (options.method || "GET").toUpperCase();
-        if (method !== "GET") return endpoint;
 
         const campusId = getSelectedCampusId();
         if (!campusId) return endpoint;
 
-        // Scoped operational list/dashboard endpoints:
-        // /admin/dashboard, /admin/buses, /admin/routes, /admin/stops, /admin/students, /admin/parents, /parent/list
-        const regex = /^(\/admin\/(dashboard|buses|routes|stops|students|parents)|\/parent\/list)(\?|$)/;
-        if (!regex.test(endpoint)) return endpoint;
+        // Scoped operational list/dashboard endpoints on GET, plus student lifecycle DELETE/POST actions:
+        const isScopedGet = method === "GET" && /^(\/admin\/(dashboard|buses|routes|stops|students|parents)|\/parent\/list)(\?|$)/.test(endpoint);
+        const isScopedStudentAction =
+            (method === "DELETE" && /^\/admin\/students\/\d+(\/permanent)?(\?|$)/.test(endpoint)) ||
+            (method === "POST" && /^\/admin\/students\/\d+\/reactivate(\?|$)/.test(endpoint));
+        if (!isScopedGet && !isScopedStudentAction) return endpoint;
 
         if (/[?&]campus_id=/.test(endpoint)) return endpoint;
 
@@ -1321,12 +1322,14 @@
         }
 
         const search = document.getElementById("studentSearchInput")?.value.trim();
+        const statusFilter = document.getElementById("studentFilterStatus")?.value || "active";
         const busId = document.getElementById("studentFilterBus")?.value;
         const travelling = document.getElementById("studentFilterTravelling")?.value;
         const reallocated = document.getElementById("studentFilterReallocated")?.value;
 
         let query = "/admin/students?";
         const params = [];
+        if (statusFilter) params.push(`status=${encodeURIComponent(statusFilter)}`);
         if (search) params.push(`search=${encodeURIComponent(search)}`);
         if (busId) params.push(`bus_id=${busId}`);
         if (travelling) params.push(`travelling=${travelling}`);
@@ -1370,6 +1373,7 @@
                                         </td>
                                         <td class="p-3.5">
                                             <span class="font-bold" style="color: var(--text);">${escapeHtml(s.name)}</span>
+                                            ${s.is_active === false ? '<span class="badge-pill badge-pill-danger ml-1.5" style="font-size: 10px; padding: 1px 6px;">Deactivated</span>' : ''}
                                             <p class="text-[11px] font-mono" style="color: var(--text-muted);">${escapeHtml(s.phone)}</p>
                                         </td>
                                         <td class="p-3.5 font-mono font-bold uppercase" style="color: var(--navy-700);">${escapeHtml(s.roll_number)}</td>
@@ -1399,26 +1403,35 @@
                                             </span>
                                         </td>
                                         <td class="p-3.5 text-right space-x-1">
-                                            <button type="button" onclick="window.KambusAdmin.openEditStudentModal(${Number(s.student_id)})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">
-                                                Edit
-                                            </button>
-                                            ${s.is_reallocated ? `
-                                                ${s.source_bus_id ? `
-                                                    <button type="button" onclick="window.KambusAdmin.revertStudentToOriginal(${s.student_id})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #0284C7; color: #0369A1; background-color: #F0F9FF;" title="One-click revert back to original Bus ${escapeHtml(s.source_bus_number || s.source_bus_id)} and stop">
-                                                        Revert
-                                                    </button>
-                                                ` : ''}
-                                                <button type="button" onclick="window.KambusAdmin.openNormalizeStopModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #F59E0B; color: #B45309; background-color: #FFFBEB;" title="Revert to original or assign a different stop on this bus route">
-                                                    Normalize
+                                            ${s.is_active === false ? `
+                                                <button type="button" onclick="window.KambusAdmin.reactivateStudent(${Number(s.student_id)}, ${jsArg(s.roll_number)})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #059669; color: #047857; background-color: #ECFDF5;" title="Reactivate Student">
+                                                    Reactivate
+                                                </button>
+                                                <button type="button" onclick="window.KambusAdmin.permanentlyDeleteStudent(${Number(s.student_id)}, ${jsArg(s.roll_number)})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #DC2626; color: #B91C1C; background-color: #FEF2F2;" title="Permanent Delete">
+                                                    Permanent Delete
                                                 </button>
                                             ` : `
-                                                <button type="button" onclick="window.KambusAdmin.openAssignStudentModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">
-                                                    Assign
+                                                <button type="button" onclick="window.KambusAdmin.openEditStudentModal(${Number(s.student_id)})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">
+                                                    Edit
+                                                </button>
+                                                ${s.is_reallocated ? `
+                                                    ${s.source_bus_id ? `
+                                                        <button type="button" onclick="window.KambusAdmin.revertStudentToOriginal(${s.student_id})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #0284C7; color: #0369A1; background-color: #F0F9FF;" title="One-click revert back to original Bus ${escapeHtml(s.source_bus_number || s.source_bus_id)} and stop">
+                                                            Revert
+                                                        </button>
+                                                    ` : ''}
+                                                    <button type="button" onclick="window.KambusAdmin.openNormalizeStopModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: #F59E0B; color: #B45309; background-color: #FFFBEB;" title="Revert to original or assign a different stop on this bus route">
+                                                        Normalize
+                                                    </button>
+                                                ` : `
+                                                    <button type="button" onclick="window.KambusAdmin.openAssignStudentModal(${s.student_id}, ${jsArg(s.name)}, ${s.bus_id || 'null'}, ${s.stop_id || 'null'})" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">
+                                                        Assign
+                                                    </button>
+                                                `}
+                                                <button type="button" onclick="window.KambusAdmin.deleteStudent(${s.student_id}, ${jsArg(s.roll_number)})" class="p-1 hover:text-danger transition inline-flex items-center" title="Deactivate Student" style="color: var(--text-muted);">
+                                                    <svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="icons.svg#icon-trash"/></svg>
                                                 </button>
                                             `}
-                                            <button type="button" onclick="window.KambusAdmin.deleteStudent(${s.student_id}, ${jsArg(s.roll_number)})" class="p-1 hover:text-danger transition inline-flex items-center" title="Delete Student" style="color: var(--text-muted);">
-                                                <svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="icons.svg#icon-trash"/></svg>
-                                            </button>
                                         </td>
                                     </tr>
                                 `).join("")}
@@ -1829,15 +1842,57 @@
     }
 
     async function deleteStudent(studentId, rollNumber) {
-        const confirmed = await confirm(`Are you sure you want to delete student ${rollNumber}?`);
+        const confirmed = await confirm(
+            `Deactivate student ${rollNumber}? They will be removed from active lists and blocked from logging in, while keeping their roll number, phone, and email reserved. You can reactivate or permanently delete them under Deactivated Students.`
+        );
         if (!confirmed) return;
         try {
-            await apiRequest(`/admin/students/${studentId}`, { method: "DELETE" });
-            showToast("info", "Deleted", `Student ${rollNumber} removed.`);
+            const res = await apiRequest(`/admin/students/${studentId}`, { method: "DELETE" });
+            selectedStudentIds.delete(studentId);
+            const action = res?.action || "deactivated";
+            if (action === "deleted") {
+                showToast("success", "Student Deleted", res?.message || `Student ${rollNumber} deleted.`);
+            } else {
+                showToast("info", "Student Deactivated", res?.message || `Student ${rollNumber} deactivated.`);
+            }
             loadStudents();
             loadDashboard();
         } catch (e) {
-            showToast("error", "Delete Failed", e.message);
+            showToast("error", "Delete Failed", e?.message || "Failed to deactivate student.");
+        }
+    }
+
+    async function reactivateStudent(studentId, rollNumber) {
+        const confirmed = await confirm(`Reactivate student ${rollNumber}? They will regain access to login and active lists.`);
+        if (!confirmed) return;
+        try {
+            const res = await apiRequest(`/admin/students/${studentId}/reactivate`, { method: "POST" });
+            showToast("success", "Student Reactivated", res?.message || `Student ${rollNumber} reactivated.`);
+            loadStudents();
+            loadDashboard();
+        } catch (e) {
+            showToast("error", "Reactivate Failed", e?.message || "Failed to reactivate student.");
+        }
+    }
+
+    async function permanentlyDeleteStudent(studentId, rollNumber) {
+        const confirmed = await confirm(
+            `Permanently delete student ${rollNumber}? This cannot be undone and will release their roll number, phone, and email.`
+        );
+        if (!confirmed) return;
+        try {
+            const res = await apiRequest(`/admin/students/${studentId}/permanent`, { method: "DELETE" });
+            selectedStudentIds.delete(studentId);
+            const action = res?.action || "deleted";
+            showToast(
+                action === "deleted" ? "success" : "info",
+                action === "deleted" ? "Permanently Deleted" : "Updated",
+                res?.message || `Student ${rollNumber} permanently deleted.`
+            );
+            loadStudents();
+            loadDashboard();
+        } catch (e) {
+            showToast("error", "Permanent Delete Failed", e?.message || "Failed to permanently delete student.");
         }
     }
 
@@ -4749,6 +4804,11 @@
                         </div>
                     </div>
                     <div class="flex flex-col items-end gap-2 shrink-0">
+                        ${isBreakdown && a.incident_id && a.breakdown_status !== "resolved" ? `
+                            <button type="button" onclick="window.KambusAdmin.resolveBreakdownIncident(${a.incident_id})" class="px-2.5 py-1.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded text-xs font-bold shadow-xs flex items-center gap-1">
+                                <span>Mark Bus Back in Service</span>
+                            </button>
+                        ` : (isBreakdown && a.breakdown_status === "resolved" ? '<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">Back in Service</span>' : '')}
                         ${isBreakdown && a.shortfall_count > 0 && a.bus_id ? `
                             <button type="button" onclick="window.KambusAdmin.dispatchReplacementForBreakdown(${a.bus_id})" class="px-2.5 py-1.5 bg-danger text-white hover:opacity-90 rounded text-xs font-bold shadow-xs flex items-center gap-1">
                                 <span>🚌 Dispatch Replacement</span>
@@ -4782,6 +4842,17 @@
                     calculateAffectedStudents();
                 }
             }, 100);
+        }
+    }
+
+    async function resolveBreakdownIncident(incidentId) {
+        try {
+            const res = await apiRequest(`/admin/bus-breakdown/${incidentId}/resolve`, { method: "POST" });
+            showToast("success", res.message || "Bus marked back in service");
+            loadAlerts();
+            loadDashboard();
+        } catch (error) {
+            showToast("error", error.message || "Failed to mark bus back in service");
         }
     }
 
@@ -6227,6 +6298,8 @@
         openEditStudentModal,
         submitEditStudent,
         deleteStudent,
+        reactivateStudent,
+        permanentlyDeleteStudent,
         submitAddStudent,
         toggleStudentSelect,
         toggleSelectAllStudents,
@@ -6292,6 +6365,7 @@
         submitBroadcastAnnouncement,
         cancelAdminBusChange,
         acknowledgeAlert,
+        resolveBreakdownIncident,
         dispatchReplacementForBreakdown,
         executeGlobalSearch,
         loadMessages,

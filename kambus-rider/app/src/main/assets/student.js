@@ -199,6 +199,14 @@ let lastEtaMinutes = null;
 let stoppedSince = null;
 let lastLocationReceivedAt = null;
 let studentAssignmentRequest = 0;
+let wsBusRefreshTimer = null;
+function scheduleWsBusRefresh(delayMs = 2000) {
+    if (wsBusRefreshTimer) clearTimeout(wsBusRefreshTimer);
+    wsBusRefreshTimer = setTimeout(() => {
+        wsBusRefreshTimer = null;
+        loadStudentBus(true);
+    }, delayMs);
+}
 let studentAssignmentVersion = 0;
 
 function clearStudentAssignmentTracking() {
@@ -908,8 +916,8 @@ function updateBusOnMap(data) {
 
         busMarker.bindPopup(`
             <div style="text-align:center">
-                <strong>Assigned Bus</strong><br>
-                Bus: ${studentAssignment?.bus_number || data.bus_id || "Unassigned"}<br>
+                <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
+                ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
                 Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h
             </div>
         `);
@@ -951,8 +959,8 @@ function updateBusOnMap(data) {
 
     busMarker.setPopupContent(`
         <div style="text-align:center">
-            <strong>Assigned Bus</strong><br>
-            Bus: ${studentAssignment?.bus_number || data.bus_id || "Unassigned"}<br>
+            <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
+            ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
             Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h<br>
             <small>Updated: ${data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : "Live"}</small>
             ${data.is_waiting ? "<br><strong class=\"text-danger\">Waiting at stop</strong>" : ""}
@@ -1099,8 +1107,115 @@ function getInitialLoginDashboard() {
     }
 }
 
+function syncCachedStudentDashboard(busData, stopData) {
+    try {
+        const existing = getInitialLoginDashboard() || {};
+        const next = { ...existing };
+        if (busData && typeof busData === "object") {
+            const busKeys = [
+                "bus_id", "bus_number", "home_bus_id", "home_bus_number",
+                "registration_number", "route_id", "route_name",
+                "driver_name", "driver_phone", "active_trip", "trip_status", "trip_type",
+                "is_active", "is_alt_bus", "alternative_bus", "assignment_type", "start_date", "end_date",
+                "reallocation_type", "breakdown_reassignment", "admin_change_id", "temporary_change_id",
+                "original_bus_id", "original_bus_number", "allotment_id", "stop_passed",
+                "needs_stop_selection", "location"
+            ];
+            busKeys.forEach(k => {
+                if (k in busData) next[k] = busData[k];
+            });
+            const resolvedIsAlt = typeof busData.is_alt_bus === "boolean"
+                ? busData.is_alt_bus
+                : Boolean(busData.alternative_bus);
+            next.is_alt_bus = resolvedIsAlt;
+            next.alternative_bus = resolvedIsAlt;
+            if (!resolvedIsAlt) {
+                if (busData.assignment_type !== "permanent") {
+                    next.original_bus_id = null;
+                    next.original_bus_number = null;
+                }
+                if (busData.assignment_type === "normal" || !busData.assignment_type) {
+                    next.start_date = null;
+                    next.end_date = null;
+                    next.temporary_change_id = null;
+                }
+                next.reallocation_type = null;
+                next.breakdown_reassignment = null;
+                next.admin_change_id = null;
+                next.allotment_id = null;
+            }
+            next.assigned_bus = { ...(existing.assigned_bus || {}), ...busData, is_alt_bus: resolvedIsAlt, alternative_bus: resolvedIsAlt };
+        }
+        if (stopData && typeof stopData === "object" && (stopData.stop_id || stopData.needs_stop_selection)) {
+            const stopKeys = [
+                "stop_id", "stop_name", "name", "latitude", "longitude", "stop_order",
+                "route_id", "route_name", "driver_name", "driver_phone", "registration_number",
+                "home_stop_id", "home_stop_name", "needs_stop_selection",
+                "home_bus_id", "home_bus_number", "is_alt_bus", "alternative_bus",
+                "is_temporary", "is_custom_point",
+                "temporary_change_id", "temporary_start_date", "temporary_end_date",
+                "assignment_type", "start_date", "end_date", "original_bus_id", "original_bus_number"
+            ];
+            stopKeys.forEach(k => {
+                if (k in stopData) next[k] = stopData[k];
+            });
+            if (stopData.bus_id) next.bus_id = stopData.bus_id;
+            if (stopData.bus_number) next.bus_number = stopData.bus_number;
+            next.assigned_stop = { ...(existing.assigned_stop || {}), ...stopData };
+        }
+        next._cache_version = 2;
+        next._cached_at = Date.now();
+        localStorage.setItem("kambus_student_dashboard", JSON.stringify(next));
+        if (typeof window !== "undefined" && window.AndroidSession && typeof window.AndroidSession.saveSession === "function") {
+            const tok = (typeof getToken === "function" ? getToken() : null) || localStorage.getItem("kambus_token");
+            const role = localStorage.getItem("kambus_role") || "student";
+            const uid = localStorage.getItem("kambus_user_id") || next.user_id || "";
+            if (tok && role) {
+                window.AndroidSession.saveSession(tok, role, String(uid), JSON.stringify({ student: next }));
+            }
+        }
+    } catch (_) {}
+}
+
 function applyStopDataFromPayload(stopData) {
-    if (!stopData || !stopData.stop_id) return false;
+    if (!stopData || (!stopData.stop_id && !stopData.needs_stop_selection)) return false;
+
+    const mergedAssignment = {
+        ...(studentAssignment || {}),
+        ...(stopData.bus_id !== undefined ? { bus_id: stopData.bus_id } : {}),
+        ...(stopData.bus_number !== undefined ? { bus_number: stopData.bus_number } : {}),
+        ...(stopData.route_id !== undefined ? { route_id: stopData.route_id } : {}),
+        ...(stopData.route_name ? { route_name: stopData.route_name } : {}),
+        ...(stopData.driver_name ? { driver_name: stopData.driver_name } : {}),
+        ...(stopData.driver_phone ? { driver_phone: stopData.driver_phone } : {}),
+        ...(stopData.registration_number ? { registration_number: stopData.registration_number } : {}),
+        is_alt_bus: typeof stopData.is_alt_bus === "boolean" ? stopData.is_alt_bus : (typeof studentAssignment?.is_alt_bus === "boolean" ? studentAssignment.is_alt_bus : stopData.alternative_bus),
+        alternative_bus: typeof stopData.alternative_bus === "boolean" ? stopData.alternative_bus : (typeof studentAssignment?.alternative_bus === "boolean" ? studentAssignment.alternative_bus : stopData.is_alt_bus),
+        assignment_type: stopData.assignment_type || studentAssignment?.assignment_type || "normal",
+        start_date: stopData.start_date !== undefined ? stopData.start_date : (studentAssignment?.start_date ?? null),
+        end_date: stopData.end_date !== undefined ? stopData.end_date : (studentAssignment?.end_date ?? null),
+        original_bus_number: stopData.original_bus_number !== undefined ? stopData.original_bus_number : (studentAssignment?.original_bus_number ?? null),
+    };
+    const busLabel = formatStudentAssignmentBusLabel(mergedAssignment);
+
+    if (!stopData.stop_id && stopData.needs_stop_selection) {
+        assignedStop = null;
+        window.assignedStop = null;
+        const myStopTag = document.querySelector("#myStopCard p.tracking-wider");
+        if (myStopTag) {
+            myStopTag.textContent = "MY STOP";
+            myStopTag.className = "text-[9px] font-bold tracking-wider text-brand uppercase";
+        }
+        setMyStopState(
+            stopData.home_stop_name ? `Select stop (home: ${stopData.home_stop_name})` : "Stop selection needed",
+            mergedAssignment.route_name || `Route ${stopData.route_id || ""}`,
+            busLabel,
+            `Driver: ${mergedAssignment.driver_name || "Unavailable"}`
+        );
+        window.updateDrawerHeader?.();
+        return true;
+    }
+
     assignedStop = {
         stop_id: stopData.stop_id,
         name: stopData.stop_name || stopData.name || "Assigned Stop",
@@ -1114,11 +1229,7 @@ function applyStopDataFromPayload(stopData) {
     };
     window.assignedStop = assignedStop;
 
-    const assignment = (stopData.bus_number && (!studentAssignment || Number(studentAssignment.bus_id) !== Number(stopData.bus_id)))
-        ? { ...(studentAssignment || {}), bus_id: stopData.bus_id, bus_number: stopData.bus_number }
-        : (studentAssignment || stopData || {});
     const isTemp = assignedStop.is_temporary === true;
-
     const myStopTag = document.querySelector("#myStopCard p.tracking-wider");
     if (myStopTag) {
         if (isTemp) {
@@ -1131,14 +1242,14 @@ function applyStopDataFromPayload(stopData) {
     }
 
     const routeText = isTemp && assignedStop.temporary_start_date
-        ? `${assignment.route_name || 'Route ' + (stopData.route_id || '')} • ${assignedStop.temporary_start_date} → ${assignedStop.temporary_end_date}`
-        : (assignment.route_name || `Route ${stopData.route_id || ''}`);
+        ? `${mergedAssignment.route_name || 'Route ' + (stopData.route_id || '')} • ${assignedStop.temporary_start_date} → ${assignedStop.temporary_end_date}`
+        : (mergedAssignment.route_name || `Route ${stopData.route_id || ''}`);
 
     setMyStopState(
         assignedStop.name,
         routeText,
-        `Bus: ${assignment.bus_number || "Unavailable"}`,
-        `Driver: ${assignment.driver_name || "Unavailable"}`
+        busLabel,
+        `Driver: ${mergedAssignment.driver_name || "Unavailable"}`
     );
 
     const passStopName = document.getElementById("passStopName");
@@ -1151,7 +1262,7 @@ function applyStopDataFromPayload(stopData) {
     return true;
 }
 
-async function loadStudentBus() {
+async function loadStudentBus(forceRefresh = false) {
     const request = ++studentAssignmentRequest;
     const token = getToken();
     if (!token) {
@@ -1160,43 +1271,52 @@ async function loadStudentBus() {
     }
 
     try {
-        let data = null;
         const initialLoginData = getInitialLoginDashboard();
-        if (!window.__studentBusLoadedFromLogin && initialLoginData && initialLoginData.bus_id) {
+        if (!forceRefresh && !window.__studentBusLoadedFromLogin && initialLoginData && initialLoginData.bus_id) {
             window.__studentBusLoadedFromLogin = true;
-            data = initialLoginData;
-            if (data.stop_id && (!assignedStop || !assignedStop.stop_id)) {
-                applyStopDataFromPayload(data);
-            }
-        } else {
-            const response = await fetch(`${API_BASE}/student/my-bus`, {
-                method: "GET",
-                headers: {
-                    "Accept": "application/json",
-                    "Authorization": `Bearer ${token}`
-                }
-            });
-
-            data = await response.json();
-            if (request !== studentAssignmentRequest) return false;
-
-            if (!response.ok || !data.bus_id) {
-                console.error("[ERROR] Student bus unavailable:", data);
-                if (data?.detail === "No bus assigned to this student") {
-                    setEtaBanner("No bus assigned yet", "Contact the transport office");
-                } else {
-                    setEtaBanner("Bus unavailable", "ETA unavailable");
-                }
-                return false;
+            studentAssignment = initialLoginData;
+            window.studentAssignment = initialLoginData;
+            assignedBusId = initialLoginData.bus_id;
+            regularStudentAssignment = ((initialLoginData.is_alt_bus || initialLoginData.alternative_bus) && initialLoginData.original_bus_number)
+                ? { ...initialLoginData, bus_id: initialLoginData.original_bus_id, bus_number: initialLoginData.original_bus_number, assignment_type: "normal", is_alt_bus: false, alternative_bus: false, original_bus_id: null, original_bus_number: null }
+                : initialLoginData;
+            window.regularStudentAssignment = regularStudentAssignment;
+            updateStudentDashboard(initialLoginData);
+            if (initialLoginData.stop_id || initialLoginData.needs_stop_selection) {
+                applyStopDataFromPayload(initialLoginData);
             }
         }
+
+        window.__studentBusLoadedFromLogin = true;
+        window.__studentStopLoadedFromLogin = true;
+        const response = await fetch(`${API_BASE}/student/my-bus`, {
+            method: "GET",
+            headers: {
+                "Accept": "application/json",
+                "Authorization": `Bearer ${token}`
+            }
+        });
+
+        const data = await response.json();
+        if (request !== studentAssignmentRequest) return false;
+
+        if (!response.ok || !data.bus_id) {
+            console.error("[ERROR] Student bus unavailable:", data);
+            if (data?.detail === "No bus assigned to this student") {
+                setEtaBanner("No bus assigned yet", "Contact the transport office");
+            } else {
+                setEtaBanner("Bus unavailable", "ETA unavailable");
+            }
+            return false;
+        }
+        syncCachedStudentDashboard(data, null);
 
         // The backend resolves the full effective bus, driver and route together.
         if (Number(assignedBusId) !== Number(data.bus_id) || studentAssignment?.allotment_id !== data.allotment_id) {
             clearStudentAssignmentTracking();
         }
-        regularStudentAssignment = (data.alternative_bus && !data.admin_change_id)
-            ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number }
+        regularStudentAssignment = ((data.is_alt_bus || data.alternative_bus) && data.original_bus_number)
+            ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number, assignment_type: "normal", is_alt_bus: false, alternative_bus: false, original_bus_id: null, original_bus_number: null }
             : data;
         assignedBusId = data.bus_id;
         studentAssignment = data;
@@ -1206,7 +1326,7 @@ async function loadStudentBus() {
 
         updateStudentDashboard(data);
 
-        await loadMyStop(!assignedStop);
+        await loadMyStop(!assignedStop, true);
         if (request !== studentAssignmentRequest) return false;
         await loadRouteStops();
         if (request !== studentAssignmentRequest) return false;
@@ -1294,25 +1414,23 @@ function updateMyStopLive(eta) {
     }
 }
 
-async function loadMyStop(showLoading = true) {
+async function loadMyStop(showLoading = true, forceRefresh = false) {
     const version = studentAssignmentVersion;
     const token = getToken();
     if (!token) return false;
 
-    // Use initial login stop data if already populated
-    if (assignedStop && !showLoading) {
+    if (assignedStop && window.__studentStopReconciled && !showLoading && !forceRefresh) {
         return true;
     }
 
     const initialLoginData = getInitialLoginDashboard();
-    if (!window.__studentStopLoadedFromLogin && initialLoginData && initialLoginData.stop_id) {
+    if (!forceRefresh && !window.__studentStopLoadedFromLogin && initialLoginData && (initialLoginData.stop_id || initialLoginData.needs_stop_selection)) {
         window.__studentStopLoadedFromLogin = true;
-        if (applyStopDataFromPayload(initialLoginData)) {
-            return true;
-        }
+        applyStopDataFromPayload(initialLoginData);
     }
+    if (forceRefresh) window.__studentStopLoadedFromLogin = true;
 
-    if (showLoading || !assignedStop) {
+    if ((showLoading || !assignedStop) && !initialLoginData?.stop_id) {
         setMyStopState(
             "Loading assigned stop…",
             "Loading route details…",
@@ -1349,6 +1467,8 @@ async function loadMyStop(showLoading = true) {
             return false;
         }
 
+        window.__studentStopReconciled = true;
+        syncCachedStudentDashboard(null, stopData);
         return applyStopDataFromPayload(stopData);
     } catch (error) {
         if (version !== studentAssignmentVersion) return false;
@@ -1428,27 +1548,107 @@ function renderStudentPassQr() {
     }
 }
 window.renderStudentPassQr = renderStudentPassQr;
+function _formatAssignmentShortDate(isoDate) {
+    if (!isoDate) return "";
+    const raw = String(isoDate).slice(0, 10);
+    const parts = raw.split("-");
+    if (parts.length !== 3) return raw;
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const mIdx = Number(parts[1]) - 1;
+    const day = Number(parts[2]);
+    if (!Number.isFinite(mIdx) || mIdx < 0 || mIdx > 11 || !Number.isFinite(day)) return raw;
+    return `${day} ${months[mIdx]}`;
+}
+
+function formatStudentAssignmentBusLabel(data) {
+    const d = data || {};
+    const busNum = d.bus_number || "Unavailable";
+    const orig = d.original_bus_number;
+    const hasDistinctOrig = Boolean(orig && String(orig) !== String(busNum));
+    const aType = d.assignment_type || "normal";
+    const isAlt = typeof d.is_alt_bus === "boolean"
+        ? d.is_alt_bus
+        : (typeof d.alternative_bus === "boolean"
+            ? d.alternative_bus
+            : (aType === "missed_bus" || aType === "breakdown" || aType === "admin_change" || (aType === "temporary" && (hasDistinctOrig || orig == null))));
+
+    if (aType === "temporary") {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        const endIso = d.end_date || d.temporary_end_date;
+        const tillPart = endIso ? ` · till ${_formatAssignmentShortDate(endIso)}` : "";
+        return isAlt ? `Alt Bus ${busNum}${origPart}${tillPart}` : `Bus ${busNum}${tillPart}`;
+    }
+    if (aType === "missed_bus") {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        return `Alt Bus ${busNum} · Today only${origPart}`;
+    }
+    if (aType === "admin_change") {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        const tillPart = d.end_date ? ` · till ${_formatAssignmentShortDate(d.end_date)}` : "";
+        return isAlt ? `Alt Bus ${busNum}${origPart}${tillPart}` : `Bus ${busNum}${origPart}${tillPart}`;
+    }
+    if (aType === "breakdown") {
+        if (orig) {
+            return `Alt Bus ${busNum} · Original: ${orig} (Bus ${orig} breakdown)`;
+        }
+        return `Alt Bus ${busNum} (Breakdown)`;
+    }
+    if (aType === "permanent") {
+        const notePart = hasDistinctOrig ? ` · Changed from ${orig}` : "";
+        return `Bus ${busNum}${notePart}`;
+    }
+    if (isAlt) {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        return `Alt Bus ${busNum}${origPart}`;
+    }
+    return `Bus ${busNum}`;
+}
+
+function formatProfileBusDisplay(profile) {
+    if (!profile || typeof profile !== "object") return "Unassigned";
+    const homeBus = profile.home_bus_number || profile.original_bus_number || profile.bus_number;
+    const currentBus = profile.current_bus_number || profile.bus_number;
+    const aType = profile.assignment_type || "normal";
+    const isAlt = typeof profile.is_alt_bus === "boolean"
+        ? profile.is_alt_bus
+        : (typeof profile.alternative_bus === "boolean"
+            ? profile.alternative_bus
+            : (aType !== "normal" && aType !== "permanent" && Boolean(homeBus && currentBus && String(homeBus) !== String(currentBus))));
+    if (!homeBus && !currentBus) return "Unassigned";
+    if (isAlt && homeBus && currentBus) {
+        return `Home bus: ${homeBus} / Current bus: ${currentBus} (Alt)`;
+    }
+    if (aType === "permanent") {
+        return formatStudentAssignmentBusLabel({
+            ...profile,
+            bus_number: currentBus || profile.bus_number,
+            original_bus_number: profile.original_bus_number || profile.home_bus_number,
+        });
+    }
+    return `Home bus: ${homeBus || currentBus}`;
+}
+
 function updateStudentDashboard(data) {
+    const aType = data.assignment_type || "normal";
+    const isAltBanner = typeof data.is_alt_bus === "boolean"
+        ? data.is_alt_bus
+        : (typeof data.alternative_bus === "boolean"
+            ? data.alternative_bus
+            : (aType === "temporary" || aType === "missed_bus" || aType === "admin_change" || aType === "breakdown"));
+    const busLabel = formatStudentAssignmentBusLabel(data);
     const busRoute = document.getElementById("studentBusRoute");
     if (busRoute) {
-        const isAltBus = Boolean(data.alternative_bus && !data.admin_change_id);
-        const prefix = isAltBus ? "Alt Bus" : "Bus";
-        const separator = isAltBus ? " - " : " • ";
-        busRoute.textContent = `${prefix} ${data.bus_number || "Unavailable"}${separator}${data.route_name || "Route unavailable"}`;
+        busRoute.textContent = `${busLabel} • ${data.route_name || "Route unavailable"}`;
     }
 
     const driverName = document.getElementById("driverName");
     if (driverName) {
-        driverName.textContent = (data.alternative_bus && !data.admin_change_id)
-            ? (data.driver_name || "Alternative driver")
-            : (data.driver_name || "Driver unavailable");
+        driverName.textContent = data.driver_name || (isAltBanner ? "Alternative driver" : "Driver unavailable");
     }
 
     const driverDetails = document.getElementById("driverDetails");
     if (driverDetails) {
-        driverDetails.textContent = (data.alternative_bus && !data.admin_change_id)
-            ? "Temporary alternative bus"
-            : (data.registration_number || "Assigned bus");
+        driverDetails.textContent = data.registration_number || "Assigned bus";
     }
 
     const phone = document.getElementById("driverPhoneLink");
@@ -1470,7 +1670,7 @@ function updateStudentDashboard(data) {
 
     const passBus = document.getElementById("passBusNumber");
     if (passBus) {
-        passBus.textContent = data.bus_number || "Unavailable";
+        passBus.textContent = data.bus_number ? formatStudentAssignmentBusLabel(data) : "Unavailable";
     }
 
     if (typeof renderStudentPassQr === "function") {
@@ -2229,14 +2429,54 @@ function initNotificationWebSocket() {
                 }
                 if (data.type === "bus_assignment_updated" || data.type === "bus_changed" || data.type === "alternative_bus_allotted") {
                     clearStudentAssignmentTracking();
-                    loadStudentBus();
+                    let wsNotifLabel = null;
+                    if (data.bus_id || data.bus_number) {
+                        const isAlt = typeof data.is_alt_bus === "boolean"
+                            ? data.is_alt_bus
+                            : (typeof data.alternative_bus === "boolean"
+                                ? data.alternative_bus
+                                : (data.type === "alternative_bus_allotted"));
+                        const aType = data.assignment_type || (data.type === "alternative_bus_allotted" ? "missed_bus" : "normal");
+                        const keepOrig = isAlt || aType === "permanent";
+                        const sameBusAsBefore = Number(data.bus_id) === Number(studentAssignment?.bus_id);
+                        const effectivePayload = {
+                            ...(studentAssignment || {}),
+                            bus_id: data.bus_id ?? studentAssignment?.bus_id,
+                            bus_number: data.bus_number ?? studentAssignment?.bus_number,
+                            route_id: data.route_id ?? studentAssignment?.route_id,
+                            route_name: data.route_name ?? studentAssignment?.route_name,
+                            driver_name: data.driver?.name ?? data.driver_name ?? studentAssignment?.driver_name,
+                            driver_phone: data.driver?.phone ?? data.driver_phone ?? studentAssignment?.driver_phone,
+                            registration_number: data.registration_number ?? (sameBusAsBefore ? studentAssignment?.registration_number : null),
+                            is_alt_bus: isAlt,
+                            alternative_bus: isAlt,
+                            assignment_type: aType,
+                            start_date: data.start_date ?? null,
+                            end_date: data.end_date ?? null,
+                            admin_change_id: aType === "admin_change" ? (studentAssignment?.admin_change_id ?? data.admin_change_id ?? null) : null,
+                            original_bus_id: keepOrig ? (data.original_bus_id ?? studentAssignment?.original_bus_id ?? null) : null,
+                            original_bus_number: keepOrig ? (data.original_bus_number ?? studentAssignment?.original_bus_number ?? null) : null,
+                            reallocation_type: aType === "breakdown" ? "breakdown" : null,
+                            breakdown_reassignment: aType === "breakdown" ? (data.breakdown_reassignment ?? studentAssignment?.breakdown_reassignment ?? null) : null,
+                        };
+                        studentAssignment = effectivePayload;
+                        window.studentAssignment = effectivePayload;
+                        assignedBusId = effectivePayload.bus_id;
+                        syncCachedStudentDashboard(effectivePayload, null);
+                        updateStudentDashboard(effectivePayload);
+                        wsNotifLabel = formatStudentAssignmentBusLabel(effectivePayload);
+                    }
+                    if (data.incident_resolved && typeof hideAlertBanner === "function") {
+                        hideAlertBanner("sos");
+                    }
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
-                    if (data.title || data.message) {
+                    if (data.title || data.message || wsNotifLabel) {
                         if (typeof KambusNotify !== "undefined") {
                             KambusNotify.notify({
                                 type: "info",
                                 title: data.title || "Bus Changed",
-                                message: data.message
+                                message: data.message ? (wsNotifLabel ? `${wsNotifLabel} — ${data.message}` : data.message) : wsNotifLabel
                             });
                         }
                     }
@@ -2244,7 +2484,7 @@ function initNotificationWebSocket() {
                 }
                 if (data.type === "announcement" && (data.bus_change_id || data.template_type === "bus_change" || data.bus_id)) {
                     clearStudentAssignmentTracking();
-                    loadStudentBus();
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
                     if (data.title || data.message) {
                         if (typeof KambusNotify !== "undefined") {
@@ -2291,6 +2531,7 @@ if (typeof KambusNotify !== "undefined") {
                         });
                     }
                     showStudentSosAlert(data.message, data);
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
                     return;
                 }
@@ -2321,11 +2562,11 @@ if (typeof KambusNotify !== "undefined") {
                     }
                     if (data.type === "trip_ended") {
                         busTripActive = false;
-                        dismissAllAlertBanners();
+                        dismissAllAlertBanners({ keepBreakdown: true });
                         removeBusMarker();
                         setEtaBanner("Trip ended", "Bus is not travelling");
                     }
-                    loadStudentBus();
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
                     return;
                 }
@@ -2474,6 +2715,16 @@ function alertFromNotification(n) {
     };
 }
 
+function isBreakdownSosNotification(n) {
+    if (!n || n.type !== "emergency_sos") return false;
+    const p = (n.payload && typeof n.payload === "object") ? n.payload : ((n.data && typeof n.data === "object") ? n.data : {});
+    if (p.is_breakdown === true || p.incident_id != null) return true;
+    if (studentAssignment?.assignment_type === "breakdown" && /breakdown/i.test(String(n.message || n.incident || ""))) {
+        return true;
+    }
+    return false;
+}
+
 function showAlertBanner(kind, alertData) {
     const cfg = ALERT_BANNERS[kind];
     const banner = document.getElementById(cfg.bannerId);
@@ -2484,6 +2735,11 @@ function showAlertBanner(kind, alertData) {
     if (alertData?.message) text.textContent = alertData.message;
     if (alertData?.id !== null && alertData?.id !== undefined && alertData.id !== "") {
         banner.dataset.notificationId = String(alertData.id);
+    }
+    if (alertData?.isBreakdown) {
+        banner.dataset.isBreakdown = "true";
+    } else {
+        delete banner.dataset.isBreakdown;
     }
     if (banner.classList.contains("hidden")) {
         banner.dataset.shownAt = String(Date.now());
@@ -2498,6 +2754,7 @@ function hideAlertBanner(kind) {
     banner.classList.add("hidden");
     delete banner.dataset.notificationId;
     delete banner.dataset.shownAt;
+    delete banner.dataset.isBreakdown;
 }
 
 async function markNotificationRead(notificationId) {
@@ -2527,11 +2784,13 @@ function dismissAlertBanner(kind) {
 }
 window.dismissAlertBanner = dismissAlertBanner;
 
-/** Called when the trip ends: clear both banners and make sure they stay cleared. */
-function dismissAllAlertBanners() {
+/** Called when the trip ends: clear non-breakdown banners while preserving unresolved breakdown alerts. */
+function dismissAllAlertBanners(opts = {}) {
     Object.keys(ALERT_BANNERS).forEach(kind => {
         const banner = document.getElementById(ALERT_BANNERS[kind].bannerId);
-        if (banner && !banner.classList.contains("hidden")) dismissAlertBanner(kind);
+        if (!banner || banner.classList.contains("hidden")) return;
+        if (opts.keepBreakdown && banner.dataset.isBreakdown === "true") return;
+        dismissAlertBanner(kind);
     });
 }
 
@@ -2544,7 +2803,8 @@ function hideAlertBannerIfStale(kind) {
 }
 
 function showStudentSosAlert(message, meta = {}) {
-    showAlertBanner("sos", { id: meta.id ?? meta.notification_id ?? null, message });
+    const isBreakdown = Boolean(meta?.is_breakdown || meta?.incident_id != null || meta?.payload?.is_breakdown || meta?.payload?.incident_id != null);
+    showAlertBanner("sos", { id: meta.id ?? meta.notification_id ?? null, message, isBreakdown });
 }
 
 function showStudentDetourAlert(message, delayMinutes, meta = {}) {
@@ -2556,12 +2816,17 @@ function syncAlertBanners(notifications) {
     const sources = [["sos", "emergency_sos"], ["detour", "detour_alert"]];
 
     sources.forEach(([kind, type]) => {
-        const match = tripAllowsAlerts
-            ? notifications
-                .filter(n => n.type === type && !n.is_read)
-                .map(alertFromNotification)
-                .find(a => isAlertFresh(a.createdAt) && !isAlertDismissed(kind, a))
-            : null;
+        const candidates = (notifications || []).filter(n => n.type === type && !n.is_read);
+        let match = null;
+        for (const n of candidates) {
+            const isBreakdown = kind === "sos" && isBreakdownSosNotification(n);
+            if (!isBreakdown && !tripAllowsAlerts) continue;
+            const alertObj = { ...alertFromNotification(n), isBreakdown };
+            if (!isBreakdown && !isAlertFresh(alertObj.createdAt)) continue;
+            if (isAlertDismissed(kind, alertObj)) continue;
+            match = alertObj;
+            break;
+        }
 
         if (match) showAlertBanner(kind, match);
         else hideAlertBannerIfStale(kind);
@@ -4134,12 +4399,19 @@ window.updateDrawerHeader = function() {
                 "Student";
     if (nameEl) nameEl.textContent = sName;
 
-    // Bus Number
-    let bNum = (typeof studentAssignment !== "undefined" && studentAssignment?.bus_number) ||
-               (typeof regularStudentAssignment !== "undefined" && regularStudentAssignment?.bus_number) ||
-               (passBus && passBus.textContent && passBus.textContent !== "Loading..." ? passBus.textContent : null) ||
-               (typeof assignedBusNumber !== "undefined" ? assignedBusNumber : null) ||
-               "--";
+    // Bus Label (single shared label path)
+    let busDisplay = null;
+    if (typeof studentAssignment !== "undefined" && studentAssignment?.bus_number) {
+        busDisplay = formatStudentAssignmentBusLabel(studentAssignment);
+    } else if (typeof regularStudentAssignment !== "undefined" && regularStudentAssignment?.bus_number) {
+        busDisplay = formatStudentAssignmentBusLabel(regularStudentAssignment);
+    } else if (passBus && passBus.textContent && passBus.textContent !== "Loading..." && passBus.textContent !== "--") {
+        busDisplay = passBus.textContent;
+    } else if (typeof assignedBusNumber !== "undefined" && assignedBusNumber) {
+        busDisplay = `Bus ${assignedBusNumber}`;
+    } else {
+        busDisplay = "Bus --";
+    }
 
     // Stop Name
     let sStop = (typeof assignedStop !== "undefined" && assignedStop?.name) ||
@@ -4148,7 +4420,7 @@ window.updateDrawerHeader = function() {
                 "--";
 
     if (busStopEl) {
-        busStopEl.textContent = `Bus ${bNum} • ${sStop}`;
+        busStopEl.textContent = `${busDisplay} • ${sStop}`;
     }
 };
 
@@ -4280,8 +4552,12 @@ window.openStudentProfileModal = async function() {
         if (passInput) passInput.value = "";
 
         if (rollBadge) rollBadge.textContent = profile.roll_number || "--";
-        if (busDisplay) busDisplay.textContent = profile.bus_number ? `Bus ${profile.bus_number}` : "Unassigned";
-        if (stopDisplay) stopDisplay.textContent = profile.stop_name || "Unassigned";
+        if (busDisplay) busDisplay.textContent = formatProfileBusDisplay(profile);
+        if (stopDisplay) {
+            stopDisplay.textContent = profile.needs_stop_selection
+                ? `${profile.home_stop_name ? `Home: ${profile.home_stop_name} · ` : ""}Select stop on current bus`
+                : (profile.stop_name || "Unassigned");
+        }
 
         // Update drawer name if matching
         window.updateDrawerHeader?.();

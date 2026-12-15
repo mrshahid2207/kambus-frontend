@@ -1355,11 +1355,14 @@
             if (data.student) {
                 localStorage.setItem("kambus_student_dashboard", JSON.stringify(data.student));
             }
-            if (data.driver) {
-                localStorage.setItem("kambus_driver_dashboard", JSON.stringify(data.driver));
+            const nowMs = Date.now();
+            const driverCache = data.driver ? { ...data.driver, _cache_version: 2, _cached_at: nowMs } : null;
+            const opsCache = data.ops ? { ...data.ops, _cache_version: 2, _cached_at: nowMs } : null;
+            if (driverCache) {
+                localStorage.setItem("kambus_driver_dashboard", JSON.stringify(driverCache));
             }
-            if (data.ops) {
-                localStorage.setItem("kambus_ops_dashboard", JSON.stringify(data.ops));
+            if (opsCache) {
+                localStorage.setItem("kambus_ops_dashboard", JSON.stringify(opsCache));
             }
 
             // Persist session to Android EncryptedSharedPreferences
@@ -1370,8 +1373,8 @@
                         data.role,
                         String(data.user_id || ""),
                         JSON.stringify({
-                            driver: data.driver || null,
-                            ops: data.ops || null
+                            driver: driverCache,
+                            ops: opsCache
                         })
                     );
                 } catch (e) {
