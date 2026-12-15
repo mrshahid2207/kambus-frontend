@@ -359,7 +359,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                             return 'closed';
                           }
-                          var ids = ['logoutConfirmModal', 'driverComplaintModal', 'messageAdminModal', 'studentProfileModal', 'permanentStopModal', 'temporaryStopModal', 'waitModal', 'notTravellingModal', 'passModal', 'missedBusModal'];
+                          var ids = ['verifyModal', 'signupModal', 'logoutConfirmModal', 'driverComplaintModal', 'messageAdminModal', 'studentProfileModal', 'permanentStopModal', 'temporaryStopModal', 'waitModal', 'notTravellingModal', 'passModal', 'missedBusModal'];
                           for (var i = 0; i < ids.length; i++) {
                             var element = document.getElementById(ids[i]);
                             if (element && !element.classList.contains('hidden')) {
