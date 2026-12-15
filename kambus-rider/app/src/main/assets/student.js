@@ -214,6 +214,10 @@ let studentAssignmentVersion = 0;
 
 function clearStudentAssignmentTracking() {
     studentAssignmentVersion += 1;
+    // The next load must run in full, however recent the last one was.
+    lastStudentBusLoadAt = 0;
+    assignmentDetailsKey = null;
+    idleMapCenteredStopId = null;
     busTripActive = false;
     busData = lastKnownLocation = lastKnownSpeed = null;
     lastMovingEtaMinutes = lastEtaMinutes = stoppedSince = lastLocationReceivedAt = null;
@@ -366,7 +370,8 @@ function updateEtaBanner(location) {
         }`;
     }
 
-    const destinationLabel = `Live • On the way to ${assignedStop.name}`;
+    // The stop name is shown beside the pill; repeating it here only truncated.
+    const destinationLabel = "Live • On the way";
 
     if (location?.stop_passed === true) {
         setEtaBanner(`Live • ${assignedStop.name}`, "Passed", true);
@@ -422,8 +427,8 @@ function updateEtaBanner(location) {
         const lastUpdateAge = lastLocationReceivedAt ? Date.now() - lastLocationReceivedAt : Infinity;
 
         if (lastEtaMinutes !== null && lastUpdateAge <= GPS_GRACE_PERIOD_MS) {
-            setEtaBanner(destinationLabel, `~${lastEtaMinutes} mins • Updating location…`, true);
-            updateMyStopLive(`~${lastEtaMinutes} mins • Updating location…`);
+            setEtaBanner(destinationLabel, `~${lastEtaMinutes} mins`, true);
+            updateMyStopLive("Updating location…");
             return;
         }
 
@@ -1076,7 +1081,6 @@ async function fetchBusLocation() {
         }
 
         busData = locationData;
-        updateTemporaryMapHeading();
         updateBusOnMap(locationData);
         updateEtaBanner(locationData);
     } catch (error) {
@@ -1292,7 +1296,49 @@ function applyStopDataFromPayload(stopData) {
     return true;
 }
 
-async function loadStudentBus(forceRefresh = false) {
+// The stop, the route's stops and any missed-bus allotment only change with
+// the assignment, so the 5-second refresh fetches them again only when the
+// assignment changes or once a minute, not on every tick.
+const ASSIGNMENT_DETAILS_MAX_AGE_MS = 60000;
+let assignmentDetailsKey = null;
+let assignmentDetailsLoadedAt = 0;
+let lastStudentBusLoadAt = 0;
+let idleMapCenteredStopId = null;
+
+function getAssignmentDetailsKey(data) {
+    return [
+        data.bus_id, data.allotment_id, data.temporary_change_id, data.admin_change_id,
+        data.assignment_type, data.trip_type, data.active_trip === true, data.needs_stop_selection === true
+    ].map(v => (v === undefined || v === null ? "" : String(v))).join("|");
+}
+
+// Replaces the loading placeholders when the student has no bus yet;
+// otherwise they shimmer forever and Call stays live.
+function showUnassignedState() {
+    const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
+    set("studentBusRoute", "No bus assigned yet");
+    set("myStopName", "Not assigned");
+    set("myStopEta", "");
+    set("myStopDistance", "Ask the transport office");
+    set("driverName", "No driver yet");
+    set("driverDetails", "Waiting for bus assignment");
+    const phone = document.getElementById("driverPhoneLink");
+    if (phone) {
+        phone.removeAttribute("href");
+        phone.setAttribute("aria-disabled", "true");
+        phone.classList.add("opacity-50", "pointer-events-none");
+    }
+}
+
+async function loadStudentBus(forceRefresh = false, options = {}) {
+    // The app's visibilitychange and focus events both fire on resume:
+    // one request is enough.
+    const now = Date.now();
+    if (!forceRefresh && !options.forceDetails && now - lastStudentBusLoadAt < 1500) return busTripActive;
+    lastStudentBusLoadAt = now;
     const request = ++studentAssignmentRequest;
     const token = getToken();
     if (!token) {
@@ -1334,6 +1380,7 @@ async function loadStudentBus(forceRefresh = false) {
             console.error("[ERROR] Student bus unavailable:", data);
             if (data?.detail === "No bus assigned to this student") {
                 setEtaBanner("No bus assigned yet", "Contact the transport office");
+                showUnassignedState();
             } else {
                 setEtaBanner("Bus unavailable", "ETA unavailable");
             }
@@ -1344,6 +1391,8 @@ async function loadStudentBus(forceRefresh = false) {
         // The backend resolves the full effective bus, driver and route together.
         if (Number(assignedBusId) !== Number(data.bus_id) || studentAssignment?.allotment_id !== data.allotment_id) {
             clearStudentAssignmentTracking();
+            // Clearing resets the throttle; this load still counts.
+            lastStudentBusLoadAt = now;
         }
         regularStudentAssignment = ((data.is_alt_bus || data.alternative_bus) && data.original_bus_number)
             ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number, assignment_type: "normal", is_alt_bus: false, alternative_bus: false, original_bus_id: null, original_bus_number: null }
@@ -1362,20 +1411,32 @@ async function loadStudentBus(forceRefresh = false) {
         window.studentAssignment = studentAssignment;
 
         updateStudentDashboard(data);
+        if (busTripActive) idleMapCenteredStopId = null;
 
-        await loadMyStop(!assignedStop, true);
-        if (request !== studentAssignmentRequest) return false;
-        await loadRouteStops();
-        if (request !== studentAssignmentRequest) return false;
-        await loadActiveAlternativeAllotment();
-        if (request !== studentAssignmentRequest) return false;
+        const detailsKey = getAssignmentDetailsKey(data);
+        const detailsStale = forceRefresh || options.forceDetails || !assignedStop ||
+            detailsKey !== assignmentDetailsKey ||
+            Date.now() - assignmentDetailsLoadedAt > ASSIGNMENT_DETAILS_MAX_AGE_MS;
+        if (detailsStale) {
+            await loadMyStop(!assignedStop, true);
+            if (request !== studentAssignmentRequest) return false;
+            await loadRouteStops();
+            if (request !== studentAssignmentRequest) return false;
+            await loadActiveAlternativeAllotment();
+            if (request !== studentAssignmentRequest) return false;
+            assignmentDetailsKey = detailsKey;
+            assignmentDetailsLoadedAt = Date.now();
+        }
 
         if (!busTripActive) {
             removeBusMarker();
 
-            if (map && assignedStop) {
+            // Centre on the stop once per idle period, not on every 5 s poll,
+            // so the student can still pan the map while no trip is running.
+            if (map && assignedStop && idleMapCenteredStopId !== assignedStop.id) {
                 map.setView([assignedStop.latitude, assignedStop.longitude], 16);
                 stopMarker?.openPopup();
+                idleMapCenteredStopId = assignedStop.id;
             }
 
             setEtaBanner("Trip ended", "Bus is not travelling");
@@ -1444,10 +1505,27 @@ function setMyStopState(name, route, bus, driver, showRetry = false) {
     }
 }
 
+// The large ETA line already shows the minutes; this line adds what it
+// does not: the clock time of arrival, or a plain status.
+function describeMyStopLive(eta, now = new Date()) {
+    const text = String(eta || "");
+    const minutes = text.match(/^~(\d+) mins?$/);
+    if (minutes) {
+        const arrival = new Date(now.getTime() + Number(minutes[1]) * 60000);
+        return `Arrives ≈ ${arrival.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    }
+    if (/updating/i.test(text)) return "Updating location…";
+    if (/calculating/i.test(text)) return "Waiting for bus GPS";
+    if (text === "Passed") return "Bus has left your stop";
+    if (text === "Arriving") return "Be at your stop now";
+    if (/^Waiting/.test(text) || text === "Resuming soon") return "Bus is waiting at your stop";
+    return text;
+}
+
 function updateMyStopLive(eta) {
     const element = document.getElementById("myStopEta");
     if (element) {
-        element.textContent = `ETA: ${eta}`;
+        element.textContent = describeMyStopLive(eta);
     }
 }
 
@@ -1693,6 +1771,8 @@ function updateStudentDashboard(data) {
         phone.href = data.driver_phone ? `tel:${data.driver_phone}` : "#";
         phone.classList.toggle("pointer-events-none", !data.driver_phone);
         phone.classList.toggle("opacity-50", !data.driver_phone);
+        if (data.driver_phone) phone.removeAttribute("aria-disabled");
+        else phone.setAttribute("aria-disabled", "true");
     }
 
     const passName = document.getElementById("passStudentName");
@@ -1767,11 +1847,8 @@ async function startLiveTracking() {
         initializeMap();
     }
 
-    const loaded = await loadStudentBus();
-
-    if (loaded && busTripActive) {
-        await fetchBusLocation();
-    }
+    // loadStudentBus also fetches the live location when a trip is running.
+    await loadStudentBus(false, { forceDetails: true });
 
     if (map) {
         setTimeout(() => {
@@ -1784,11 +1861,11 @@ async function startLiveTracking() {
     }
 
     updateTimer = setInterval(async () => {
-        const refreshed = await loadStudentBus();
-        if (refreshed && busTripActive) {
-            await fetchBusLocation();
-        }
-        await checkActiveDriverAlerts();
+        // Nothing on screen to update while the app is in the background;
+        // the visibilitychange handler refreshes as soon as it is shown again.
+        if (document.hidden) return;
+        await loadStudentBus();
+        // Driver alerts have their own 10 s timer (and arrive over the socket).
     }, 5000);
 }
 
@@ -1864,21 +1941,19 @@ function updateWaitRequestButton() {
     }
 
     btn.disabled = !canRequestWait;
-    btn.classList.toggle("opacity-60", !canRequestWait);
-    btn.classList.toggle("cursor-not-allowed", !canRequestWait);
 
     if (canRequestWait) {
-        btn.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line rounded text-xs font-semibold text-navy flex items-center justify-center gap-1.5 transition-colors";
+        btn.className = "action-btn";
         if (icon) {
-            icon.className = "w-3.5 h-3.5 text-warn shrink-0";
-            icon.innerHTML = '<use href="icons.svg#icon-clock"/>';
+            icon.className = "shrink-0 flex items-center";
+            icon.innerHTML = '<svg class="w-4 h-4 text-amber-700" aria-hidden="true"><use href="icons.svg#icon-clock"/></svg>';
         }
         if (text) text.innerText = "Request Wait";
     } else {
-        btn.className = "py-2.5 px-3 bg-bg text-ink-muted border border-line font-semibold text-xs rounded cursor-not-allowed flex items-center justify-center gap-1.5 opacity-60";
+        btn.className = "action-btn opacity-60 cursor-not-allowed";
         if (icon) {
-            icon.className = "w-3.5 h-3.5 text-ink-muted shrink-0";
-            icon.innerHTML = '<use href="icons.svg#icon-lock"/>';
+            icon.className = "shrink-0 flex items-center";
+            icon.innerHTML = '<svg class="w-4 h-4 text-slate-500" aria-hidden="true"><use href="icons.svg#icon-lock"/></svg>';
         }
         if (text) text.innerText = studentTravellingToday ? "Checking status..." : "Wait Unavailable";
     }
@@ -1959,8 +2034,8 @@ function updateTravelStatusUI(travelData) {
 
         // Button remains clickable so clicking it opens the modal where the student can see their active dates and click "Resume Travelling"
         btn.disabled = false;
-        btn.className = "py-2.5 px-3 bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors cursor-pointer";
-        icon.className = "w-3.5 h-3.5 text-danger shrink-0";
+        btn.className = "action-btn is-skipped";
+        icon.className = "w-4 h-4 shrink-0";
         icon.innerHTML = '<use href="icons.svg#icon-check"/>';
 
         let label = "Skipped Today";
@@ -1989,9 +2064,9 @@ function updateTravelStatusUI(travelData) {
     travelStatusKnown = true;
 
     btn.disabled = false;
-    btn.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line text-navy font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors";
-    icon.className = "w-3.5 h-3.5 text-ink-muted shrink-0";
-    icon.innerHTML = '<use href="icons.svg#icon-xmark"/>';
+    btn.className = "action-btn";
+    icon.className = "w-4 h-4 shrink-0 text-slate-700";
+    icon.innerHTML = '<use href="icons.svg#icon-user-slash"/>';
     text.innerText = "Not Travelling";
 
     updateWaitRequestButton();
@@ -3150,7 +3225,9 @@ function renderDriverPollsList() {
             </div>
         ` : '';
 
-        const descHtml = (rawDescription && rawDescription.trim() && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
+        // With no description the server sends the reason code as complaint_text.
+        const descriptionRepeatsReason = rawDescription && String(rawDescription).trim() === String(rawReason).trim();
+        const descHtml = (rawDescription && rawDescription.trim() && !descriptionRepeatsReason && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
             ? `<p style="margin: 4px 0 0; font-size: 11px; font-weight: 500; color: #92400e; line-height: 1.35;">${(typeof escapeHtml === "function") ? escapeHtml(rawDescription.trim()) : rawDescription.trim()}</p>`
             : '';
 
@@ -3718,6 +3795,24 @@ async function submitDriverComplaint(reason) {
         return;
     }
 
+    // One tap on a reason used to file the report straight away.
+    if (typeof KambusNotify !== "undefined" && typeof KambusNotify.confirm === "function") {
+        driverComplaintSubmitting = true;
+        let confirmed = false;
+        try {
+            confirmed = await KambusNotify.confirm({
+                title: "Report your driver?",
+                message: `"${formatComplaintReason(reason, null, null)}" will be sent to the transport office, and other students on your bus will be asked to verify it.`,
+                confirmText: "Submit report",
+                cancelText: "Cancel",
+                danger: true
+            });
+        } finally {
+            driverComplaintSubmitting = false;
+        }
+        if (!confirmed) return;
+    }
+
     driverComplaintSubmitting = true;
     const optionButtons = document.querySelectorAll(".driverComplaintOptionBtn");
     optionButtons.forEach(btn => {
@@ -3898,8 +3993,8 @@ function updateMissedBusButtonUI() {
 
     button.classList.remove("hidden");
     button.disabled = false;
-    button.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line rounded text-xs font-semibold text-navy flex items-center justify-center gap-1.5 transition-colors";
-    button.innerHTML = `<svg class="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true"><use href="icons.svg#icon-bus-slash"/></svg><span>Missed Bus</span>`;
+    button.className = "action-btn";
+    button.innerHTML = `<svg class="w-4 h-4 shrink-0 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="truncate">Missed Bus</span>`;
     if (subtitle) subtitle.classList.add("hidden");
 }
 
@@ -3955,6 +4050,7 @@ async function requestAlternativeBus() {
 
     studentFeatureSubmitting = true;
     const submit = document.getElementById("confirmMissedBusBtn");
+    const submitIdleHtml = submit ? submit.innerHTML : "";
     if (submit) {
         submit.disabled = true;
         submit.innerHTML = `<svg class="w-4 h-4 shrink-0 animate-spin" aria-hidden="true"><use href="icons.svg#icon-spinner"/></svg><span>Finding bus…</span>`;
@@ -3987,6 +4083,10 @@ async function requestAlternativeBus() {
 
         closeMissedBusModal();
         updateMissedBusButtonUI();
+        const etaText = Number.isFinite(Number(data.eta_minutes)) && data.eta_minutes !== null
+            ? ` It should reach ${data.stop_name || "your stop"} in about ${Math.max(1, Math.round(Number(data.eta_minutes)))} min.`
+            : "";
+        featureNotify("success", "Alt Bus allotted", `Board Bus ${data.alternative_bus_number || "—"} today.${etaText}`);
         // Refresh the dashboard so the map and header immediately use the alternative bus.
         clearStudentAssignmentTracking();
         await loadStudentBus();
@@ -3997,7 +4097,7 @@ async function requestAlternativeBus() {
         studentFeatureSubmitting = false;
         if (submit) {
             submit.disabled = false;
-            submit.innerHTML = `<svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="icons.svg#icon-wand"/></svg><span>Find My Alternative Bus</span>`;
+            submit.innerHTML = submitIdleHtml;
         }
     }
 }
@@ -4211,7 +4311,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("temporaryPinLongitude")?.addEventListener("input", () => { resetTemporaryStopRouteCheck(); selectTemporaryPickup(); });
     initNotificationWebSocket();    
     checkActiveDriverAlerts();
-    driverAlertsInterval = setInterval(checkActiveDriverAlerts, 10000);
+    driverAlertsInterval = setInterval(() => {
+        if (!document.hidden) checkActiveDriverAlerts();
+    }, 10000);
     protectWaitRequestFunctions();
 
     // Live Entitlements & Bus Assignment auto-refresh on foreground / interval (fast live-refresh path)
@@ -4233,7 +4335,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // Window resize & orientation change handlers to ensure map renders smoothly
 window.addEventListener("resize", () => {
-    if (tempStopPickerMap) tempStopPickerMap.invalidateSize({ animate: false, pan: false });
+    // tempStopPickerMap is private to temporary-stop.js; touching it here threw
+    // on every resize (the keyboard opening included) before the main map
+    // could re-measure itself.
     if (map) {
         map.invalidateSize();
     }
@@ -4250,6 +4354,25 @@ window.addEventListener("orientationchange", () => {
 // ========================================================================
 // MESSAGE ADMIN HANDLERS (BIDIRECTIONAL CHAT)
 // ========================================================================
+// Older servers send naive UTC times ("2026-12-15T09:38:24"); read a time
+// with no zone as UTC rather than as the phone's local time.
+function parseServerTime(value) {
+    if (!value) return null;
+    const text = String(value);
+    const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+    const d = new Date(hasZone || !/T\d{2}:/.test(text) ? text : `${text}Z`);
+    return Number.isFinite(d.getTime()) ? d : null;
+}
+
+function formatChatTime(value) {
+    const d = parseServerTime(value);
+    if (!d) return "";
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return time;
+    return `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+}
+
 async function loadAdminMessageHistory() {
     const historyContainer = document.getElementById("adminMessageHistory");
     if (!historyContainer) return;
@@ -4284,8 +4407,8 @@ async function loadAdminMessageHistory() {
         }
 
         historyContainer.innerHTML = messages.map(m => {
-            const timeStr = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-            const replyTimeStr = m.replied_at ? new Date(m.replied_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            const timeStr = formatChatTime(m.created_at);
+            const replyTimeStr = formatChatTime(m.replied_at);
             const isBus = m.category === "bus-related";
 
             return `
@@ -4307,7 +4430,7 @@ async function loadAdminMessageHistory() {
                             <div class="bg-teal-50 border border-teal-200/80 text-teal-950 p-3 rounded-2xl rounded-tl-none max-w-[85%] shadow-sm space-y-1">
                                 <div class="flex items-center gap-1.5 text-[10px] text-teal-700 font-bold">
                                     <span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
-                                    <span>${m.admin_name || 'Transport Admin'}</span>
+                                    <span>${escapeHtml(m.admin_name || 'Transport Admin')}</span>
                                     ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${replyTimeStr}</span>` : ''}
                                 </div>
                                 <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.reply) : m.reply}</p>
@@ -4326,7 +4449,7 @@ async function loadAdminMessageHistory() {
         // Scroll to bottom
         historyContainer.scrollTop = historyContainer.scrollHeight;
     } catch (e) {
-        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-500">Could not load chat history: ${e.message}</div>`;
+        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-500">Could not load chat history: ${escapeHtml(e.message || "Please try again.")}</div>`;
     }
 }
 window.loadAdminMessageHistory = loadAdminMessageHistory;
@@ -4378,7 +4501,7 @@ window.submitMessageToAdmin = async function() {
 
     const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
     if (!token) {
-        if (typeof showToast === "function") showToast("error", "Error", "You are not logged in.");
+        featureNotify("warning", "Session expired", "Please login again.");
         return;
     }
 

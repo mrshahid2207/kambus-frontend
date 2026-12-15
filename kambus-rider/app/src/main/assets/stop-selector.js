@@ -138,34 +138,34 @@
         function isTempValid() {
             const t = state.temp;
             const hasDirection = t.morningEnabled || t.eveningEnabled;
-            if (!hasDirection) return { valid: false, reason: "Turn on at least one direction (morning, evening, or both)." };
+            if (!hasDirection) return { valid: false, hint: true, reason: "Turn on at least one direction (morning, evening, or both)." };
 
             if (t.morningEnabled && !isLocationValid(t.morning)) {
-                return { valid: false, reason: "Please select a morning pickup stop." };
+                return { valid: false, hint: true, reason: "Please select a morning pickup stop." };
             }
             if (t.morningEnabled && t.morning && t.morning.noBus) {
                 return { valid: false, reason: t.morning.routeError || "No bus travels through this location." };
             }
             if (t.eveningEnabled && !isLocationValid(t.evening)) {
-                return { valid: false, reason: "Please select an evening drop-off stop." };
+                return { valid: false, hint: true, reason: "Please select an evening drop-off stop." };
             }
             if (t.eveningEnabled && t.evening && t.evening.noBus) {
                 return { valid: false, reason: t.evening.routeError || "No bus travels through this location." };
             }
             if (!t.startDate || !t.endDate) {
-                return { valid: false, reason: "Please choose start and end dates." };
+                return { valid: false, hint: true, reason: "Please choose start and end dates." };
             }
             if (t.startDate > t.endDate) {
                 return { valid: false, reason: "End date must be on or after start date." };
             }
             if (t.routeCheck && t.routeCheck.loading) {
-                return { valid: false, reason: "Checking bus routes..." };
+                return { valid: false, hint: true, reason: "Checking bus routes..." };
             }
             if (t.routeCheck && t.routeCheck.blocked) {
                 return { valid: false, reason: t.routeCheck.message || "No bus passes through the selected stop." };
             }
             if (t.routeCheck && !t.routeCheck.onRoute && Array.isArray(t.routeCheck.candidates) && t.routeCheck.candidates.length > 0 && !t.candidateBusId) {
-                return { valid: false, reason: "Please select a bus from the list above." };
+                return { valid: false, hint: true, reason: "Please select a bus from the list above." };
             }
             return { valid: true };
         }
@@ -213,28 +213,28 @@
             const p = state.perm;
             // Both morning and evening are mandatory in permanent flow!
             if (!isLocationValid(p.morning)) {
-                return { valid: false, reason: "Morning pickup stop is mandatory." };
+                return { valid: false, hint: true, reason: "Morning pickup stop is mandatory." };
             }
             if (p.morning && p.morning.noBus) {
                 return { valid: false, reason: p.morning.routeError || "No bus travels through this location." };
             }
             if (!isLocationValid(p.evening)) {
-                return { valid: false, reason: "Evening drop stop is mandatory. Please select an evening stop." };
+                return { valid: false, hint: true, reason: "Evening drop stop is mandatory. Please select an evening stop." };
             }
             if (p.evening && p.evening.noBus) {
                 return { valid: false, reason: p.evening.routeError || "No bus travels through this location." };
             }
             if (!p.effectiveDate) {
-                return { valid: false, reason: "Effective date is mandatory." };
+                return { valid: false, hint: true, reason: "Effective date is mandatory." };
             }
             if (p.routeCheck && p.routeCheck.loading) {
-                return { valid: false, reason: "Checking bus routes..." };
+                return { valid: false, hint: true, reason: "Checking bus routes..." };
             }
             if (p.routeCheck && p.routeCheck.blocked) {
                 return { valid: false, reason: p.routeCheck.message || "No bus passes through the selected stop." };
             }
             if (p.routeCheck && !p.routeCheck.onRoute && Array.isArray(p.routeCheck.candidates) && p.routeCheck.candidates.length > 0 && !p.candidateBusId) {
-                return { valid: false, reason: "Please select a bus from the list above." };
+                return { valid: false, hint: true, reason: "Please select a bus from the list above." };
             }
             return { valid: true };
         }
@@ -778,6 +778,8 @@
                 submitBtn.textContent = isTemp ? "Confirm Temporary Stop" : "Submit Permanent Request";
                 if (validationMsg) {
                     validationMsg.textContent = check.reason || "Complete required fields";
+                    // A field not filled in yet is a hint, not an error.
+                    if (validationMsg.style) validationMsg.style.color = check.hint ? "#64748b" : "#dc2626";
                     validationMsg.classList.remove("hidden");
                 }
             }
@@ -921,7 +923,16 @@
                 }
             });
 
-            return Array.from(groups.values()).map(g => {
+            // Hide buses the student may not board (girls-/boys-only), and stops
+            // served only by such buses. Unknown gender: leave it to the server.
+            const studentGender = state.studentGender || (typeof window !== "undefined" && window.studentAssignment && window.studentAssignment.gender) || null;
+            const visibleGroups = Array.from(groups.values()).filter(g => {
+                if (!studentGender || !g.buses.length) return true;
+                g.buses = g.buses.filter(b => b.isMyRoute || isBusGenderAllowed(b.genderRestriction, studentGender));
+                return g.buses.length > 0 || g.isMyRoute;
+            });
+
+            return visibleGroups.map(g => {
                 const busNums = g.buses
                     .map(b => String(b.busNumber || b.busId || "").trim())
                     .filter(Boolean);

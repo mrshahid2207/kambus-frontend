@@ -350,6 +350,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     webView.evaluateJavascript(
                         """
                         (function () {
+                          if (typeof window.kambusHandleBack === 'function') {
+                            return window.kambusHandleBack() ? 'closed' : 'root';
+                          }
                           var drawer = document.getElementById('studentMenuDrawer');
                           if (drawer && !drawer.classList.contains('hidden')) {
                             if (typeof window.closeStudentMenuDrawer === 'function') {
@@ -359,7 +362,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                             return 'closed';
                           }
-                          var ids = ['verifyModal', 'signupModal', 'logoutConfirmModal', 'driverComplaintModal', 'messageAdminModal', 'studentProfileModal', 'permanentStopModal', 'temporaryStopModal', 'waitModal', 'notTravellingModal', 'passModal', 'missedBusModal'];
+                          var ids = ['verifyModal', 'signupModal', 'logoutConfirmModal', 'driverComplaintModal', 'messageAdminModal', 'studentProfileModal', 'permanentStopModal', 'temporaryStopModal', 'waitModal', 'notTravellingModal', 'passModal', 'missedBusModal', 'stopSelectorModal', 'driverPollsModal'];
                           for (var i = 0; i < ids.length; i++) {
                             var element = document.getElementById(ids[i]);
                             if (element && !element.classList.contains('hidden')) {

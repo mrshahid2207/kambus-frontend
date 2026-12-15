@@ -622,3 +622,55 @@ describe('Unified StopSelector Component', () => {
         });
     });
 });
+
+describe('Stop list respects bus gender rules', () => {
+    const routes = [
+        { bus_id: 1, bus_number: '12', gender_restriction: null, route_name: 'A',
+          stops: [{ stop_id: 1, name: 'Ashok Nagar', latitude: 18, longitude: 79.5 }] },
+        { bus_id: 2, bus_number: '7', gender_restriction: 'girls_only', route_name: 'B',
+          stops: [{ stop_id: 7, name: 'Warangal Fort', latitude: 17.9, longitude: 79.6 },
+                  { stop_id: 8, name: 'Ashok Nagar', latitude: 18, longitude: 79.5 }] },
+    ];
+    const setup = (gender) => {
+        StopSelector.reset();
+        StopSelector.state.allRoutes = routes;
+        StopSelector.state.myBusId = 1;
+        StopSelector.state.studentGender = gender;
+        return StopSelector.getGroupedCampusStops().map(g => g.displayLabel);
+    };
+
+    test('a boy is not offered stops only a girls-only bus serves', () => {
+        assert.deepEqual(setup('male'), ['Ashok Nagar - Bus 12']);
+    });
+
+    test('a girl sees both buses', () => {
+        assert.deepEqual(setup('female'), ['Ashok Nagar - Bus 12, 7', 'Warangal Fort - Bus 7']);
+    });
+
+    test('with no gender known nothing is hidden', () => {
+        assert.equal(setup(null).length, 2);
+    });
+});
+
+describe('Unfilled fields are hints, not errors', () => {
+    test('opening the temporary form reports a hint', () => {
+        StopSelector.reset();
+        StopSelector.setMode('temporary');
+        const check = StopSelector.isTempValid();
+        assert.equal(check.valid, false);
+        assert.equal(check.hint, true);
+    });
+
+    test('dates in the wrong order are an error', () => {
+        StopSelector.reset();
+        StopSelector.setMode('temporary');
+        const t = StopSelector.state.temp;
+        t.morningEnabled = true;
+        t.morning = { stopId: 3, latitude: 18, longitude: 79.5 };
+        t.startDate = '2026-12-20';
+        t.endDate = '2026-12-18';
+        const check = StopSelector.isTempValid();
+        assert.equal(check.valid, false);
+        assert.ok(!check.hint);
+    });
+});
