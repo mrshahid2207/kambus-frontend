@@ -101,6 +101,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         fun getUserId(): String? {
             return if (sessionManager.isSessionValid()) sessionManager.getUserId() else null
         }
+
+        /** The phone's real FCM push token (null until Firebase has issued one). */
+        @JavascriptInterface
+        fun getFcmToken(): String? {
+            return getSharedPreferences("kambus", MODE_PRIVATE).getString("fcm_token", null)
+        }
     }
 
     inner class AndroidTTSBridge {

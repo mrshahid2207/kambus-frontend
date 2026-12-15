@@ -371,23 +371,27 @@
     // --------------------------------------------------------------------
     // Device Token Registration (Push Notifications)
     // --------------------------------------------------------------------
+    // Only the phone's real FCM token is ever sent. Earlier versions invented a
+    // "parent-web-..." id when none was available; saving it overwrote the real
+    // token the Android app had registered, so boarding alerts stopped arriving.
+    function getNativePushToken() {
+        try {
+            if (window.AndroidSession && typeof window.AndroidSession.getFcmToken === "function") {
+                return window.AndroidSession.getFcmToken() || null;
+            }
+            if (window.AndroidInterface && typeof window.AndroidInterface.getDeviceToken === "function") {
+                return window.AndroidInterface.getDeviceToken() || null;
+            }
+        } catch (e) {}
+        return null;
+    }
+
     async function registerDeviceToken() {
+        try { localStorage.removeItem("kambus_parent_device_token"); } catch (e) {}
         const token = getToken();
         if (!token) return;
-
-        let deviceToken = localStorage.getItem("kambus_parent_device_token");
-        if (!deviceToken) {
-            try {
-                if (window.AndroidInterface && typeof window.AndroidInterface.getDeviceToken === "function") {
-                    deviceToken = window.AndroidInterface.getDeviceToken();
-                }
-            } catch (e) {}
-
-            if (!deviceToken) {
-                deviceToken = "parent-web-" + Math.random().toString(36).substring(2, 12);
-                localStorage.setItem("kambus_parent_device_token", deviceToken);
-            }
-        }
+        const deviceToken = getNativePushToken();
+        if (!deviceToken) return;  // browser, or Firebase hasn't issued a token yet
 
         try {
             await fetch(`${API_BASE}/parent/device-token`, {
@@ -751,6 +755,10 @@
 
         // Collect unique bus IDs
         const uniqueBusIds = [...new Set(linkedChildren.map(c => c.bus_id).filter(Boolean))];
+        // Forget buses no linked child rides any more (e.g. after a bus change).
+        Object.keys(busLocations).forEach(id => {
+            if (!uniqueBusIds.some(b => String(b) === id)) delete busLocations[id];
+        });
 
         await Promise.all(uniqueBusIds.map(async busId => {
             try {
@@ -864,6 +872,32 @@
             });
         });
 
+        // 0. Remove what no longer applies: a bus whose trip ended (no live
+        //    location) or that no child rides now, and the stop marker / dashed
+        //    line of a child who is no longer linked or has no bus location.
+        Object.keys(busMarkers).forEach(busId => {
+            if (!busChildrenMap[busId] || !hasValidCoords(busLocations[busId])) {
+                map.removeLayer(busMarkers[busId]);
+                delete busMarkers[busId];
+            }
+        });
+        const currentChildIds = new Set(linkedChildren.map(c => String(c.id)));
+        Object.keys(stopMarkers).forEach(childId => {
+            if (!currentChildIds.has(childId)) {
+                map.removeLayer(stopMarkers[childId]);
+                delete stopMarkers[childId];
+            }
+        });
+        Object.keys(routePolylines).forEach(childId => {
+            const child = linkedChildren.find(c => String(c.id) === childId);
+            const busLoc = child && child.bus_id ? busLocations[child.bus_id] : null;
+            const hasStop = child && Number.isFinite(Number(child.stop_latitude)) && Number.isFinite(Number(child.stop_longitude));
+            if (!child || !hasStop || !hasValidCoords(busLoc)) {
+                map.removeLayer(routePolylines[childId]);
+                delete routePolylines[childId];
+            }
+        });
+
         // 1. Update Bus Markers
         Object.keys(busChildrenMap).forEach(busId => {
             const group = busChildrenMap[busId];
@@ -918,7 +952,7 @@
 
                 // Connect bus location to stop with dashed line in child's color
                 const busLoc = child.bus_id ? busLocations[child.bus_id] : null;
-                if (busLoc && Number.isFinite(Number(busLoc.latitude))) {
+                if (hasValidCoords(busLoc)) {
                     const busLatLng = [Number(busLoc.latitude), Number(busLoc.longitude)];
                     const stopLatLng = [stopLat, stopLon];
 
@@ -973,7 +1007,14 @@
             const data = await res.json();
             if (!res.ok) throw new Error(data.detail || "Failed to load trip history.");
 
-            tripHistoryData = data;
+            // Backend: { days, children: [{ student_id, student_name, roll_number, events }] }
+            tripHistoryData = {
+                days: data.days,
+                history: (Array.isArray(data.children) ? data.children : []).map(c => ({
+                    child: { id: c.student_id, name: c.student_name, roll_number: c.roll_number },
+                    events: Array.isArray(c.events) ? c.events : []
+                }))
+            };
 
             // Populate filter options if needed
             if (filterSelect && filterSelect.options.length <= 1) {
@@ -1012,17 +1053,19 @@
         }
         container.innerHTML = items.map((item, index) => {
             const child = item.child || {};
-            const idx = linkedChildren.findIndex(c => c.id === child.id);
+            const idx = linkedChildren.findIndex(c => String(c.id) === String(child.id));
             const color = getChildColor(idx >= 0 ? idx : index);
             const events = Array.isArray(item.events) ? item.events : [];
             const boards = events.filter(e => e.direction === "boarding").length;
             const byDay = {};
-            events.forEach(ev => { const k = formatDate(ev.date || ev.timestamp); (byDay[k] = byDay[k] || []).push(ev); });
+            events.forEach(ev => { const k = formatHistoryDay(ev); (byDay[k] = byDay[k] || []).push(ev); });
+            // Group by the backend's IST date; formatDate() would shift a bare
+            // "YYYY-MM-DD" through UTC and can land on the previous day.
             const days = Object.keys(byDay).map(day => `
                 <div class="pd-day"><h4>${escapeHtml(day)}</h4>${byDay[day].map(ev => `
                     <div class="pd-ev"><time>${escapeHtml(ev.time || formatTime(ev.timestamp))}</time>
                         <span class="tag ${ev.direction === "boarding" ? "b" : "d"}">${ev.direction === "boarding" ? "Boarded" : "Dropped off"}</span>
-                        <span class="bus">${escapeHtml(formatBusLabel(ev.bus_id || child.bus_number))}</span></div>`).join("")}
+                        <span class="bus">${escapeHtml(formatBusLabel(ev.bus_number || child.bus_number))}</span></div>`).join("")}
                 </div>`).join("");
             return `<div class="pd-hcard" style="--c:${color.primary}">
                 <header><div class="pd-av" style="width:40px;height:40px;font-size:16px">${escapeHtml((child.name || "C").charAt(0).toUpperCase())}</div>
@@ -1031,6 +1074,15 @@
                 ${days || `<div class="pd-empty">No scans for ${escapeHtml(child.name)} in the last 30 days.</div>`}
             </div>`;
         }).join("");
+    }
+
+    function formatHistoryDay(ev) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ev.date || "");
+        if (m) {
+            const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+        return formatDate(ev.timestamp);
     }
 
     function filterTripHistory(childId) {
