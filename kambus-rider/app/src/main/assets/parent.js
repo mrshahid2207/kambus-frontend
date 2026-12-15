@@ -115,6 +115,10 @@
     let parentData = null;
     let linkedChildren = [];
     let busLocations = {}; // bus_id -> location object
+    // The map starts on a fixed default view; it is fitted to the children's
+    // buses and stops once, when they are first known. After that the parent
+    // stays in control of the view.
+    let hasFittedInitialView = false;
     let tripHistoryData = null;
     let activeTab = "live"; // "live" | "history"
     let historyFilterChildId = "all";
@@ -423,6 +427,10 @@
         }).addTo(map);
     }
 
+    // Keeps markers clear of what sits on top of the map: the locate/refresh
+    // buttons on the right and the children's name chips along the bottom.
+    const MAP_FIT_PADDING = { paddingTopLeft: [40, 50], paddingBottomRight: [80, 90] };
+
     function fitAllMarkers() {
         if (!map) return;
         const latLngs = [];
@@ -444,7 +452,7 @@
         if (latLngs.length === 1) {
             map.setView(latLngs[0], 15);
         } else if (latLngs.length > 1) {
-            map.fitBounds(L.latLngBounds(latLngs), { padding: [50, 50], maxZoom: 16 });
+            map.fitBounds(L.latLngBounds(latLngs), { ...MAP_FIT_PADDING, maxZoom: 16 });
         }
     }
 
@@ -468,7 +476,7 @@
         if (points.length === 1) {
             map.setView(points[0], 16);
         } else if (points.length > 1) {
-            map.fitBounds(L.latLngBounds(points), { padding: [60, 60], maxZoom: 16 });
+            map.fitBounds(L.latLngBounds(points), { ...MAP_FIT_PADDING, maxZoom: 16 });
         }
 
         // Open bus marker popup if available
@@ -936,6 +944,18 @@
                 }
             }
         });
+
+        if (!hasFittedInitialView && hasMapPoints()) {
+            hasFittedInitialView = true;
+            map.invalidateSize();
+            fitAllMarkers();
+        }
+    }
+
+    function hasMapPoints() {
+        if (Object.values(busLocations).some(hasValidCoords)) return true;
+        return linkedChildren.some(child =>
+            Number.isFinite(Number(child.stop_latitude)) && Number.isFinite(Number(child.stop_longitude)));
     }
 
     // --------------------------------------------------------------------
