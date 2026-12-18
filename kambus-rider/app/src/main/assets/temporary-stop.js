@@ -1159,9 +1159,9 @@
             closeTemporaryStopModal();
 
             featureNotify(
-                "ok",
+                data.warning ? "warning" : "ok",
                 data.status === "pending_admin_approval" ? "Requires Admin Confirmation" : (data.status === "active" ? "Temporary stop active" : "Temporary stop scheduled"),
-                data.status === "pending_admin_approval" ? "Your selected bus and stop are waiting for admin approval." : `${data.temporary_stop_name || "Temporary stop"} is set for ${data.start_date} → ${data.end_date}.`
+                data.status === "pending_admin_approval" ? "Your selected bus and stop are waiting for admin approval." : `${data.temporary_stop_name || "Temporary stop"} is set for ${data.start_date} → ${data.end_date}.${data.warning ? ` ${data.warning}` : ""}`
             );
 
             if (ctx?.onSuccess) {

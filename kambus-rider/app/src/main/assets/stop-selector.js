@@ -211,6 +211,12 @@
 
         function isPermValid() {
             const p = state.perm;
+            const existing = p.pendingRequest;
+            if (existing && existing.can_cancel) {
+                return { valid: false, reason: existing.status === "approved_scheduled"
+                    ? "Your approved change hasn't started yet. Cancel it above to request a different stop."
+                    : "You already have a request waiting for approval. Cancel it above to send a new one." };
+            }
             // Both morning and evening are mandatory in permanent flow!
             if (!isLocationValid(p.morning)) {
                 return { valid: false, hint: true, reason: "Morning pickup stop is mandatory." };
@@ -676,19 +682,102 @@
                 banner.innerHTML = "";
                 return;
             }
-            const stopLabel = ac.temporary_stop_name || ac.selected_address || "Temporary stop";
-            const dateLabel = (ac.start_date && ac.end_date) ? `${ac.start_date} to ${ac.end_date}` : "";
+            const stopLabel = escapeHtml(ac.temporary_stop_name || ac.selected_address || "Temporary stop");
+            const dateLabel = (ac.start_date && ac.end_date) ? escapeHtml(`${ac.start_date} to ${ac.end_date}`) : "";
             const statusText = ac.status === "active" ? "Active" : "Scheduled";
+            const moreCount = Number(ac.other_upcoming_changes) || 0;
+            const moreLabel = moreCount > 0 ? `<div style="font-size:11px;color:#0369a1;margin-top:2px;">+${moreCount} more scheduled after this</div>` : "";
             banner.className = "p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center justify-between gap-2";
             banner.innerHTML = `
                 <div style="min-width:0;flex:1;">
                     <div style="font-weight:800;color:#0369a1;">Current Temp Stop (${statusText})</div>
                     <div style="font-weight:600;color:#0f172a;margin-top:2px;">${stopLabel}${dateLabel ? ` • ${dateLabel}` : ""}</div>
+                    ${moreLabel}
                 </div>
                 <button type="button" onclick="window.StopSelector && window.StopSelector.cancelActiveTempChange()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:11px;cursor:pointer;">
                     Cancel
                 </button>
             `;
+        }
+
+        function renderPermStatusBanner() {
+            if (typeof document === "undefined") return;
+            const banner = document.getElementById("stopSelectorPermStatusBanner");
+            if (!banner) return;
+            const req = state.perm.pendingRequest;
+            const status = req && req.status;
+            const showNotes = status === "rejected" || (status === "cancelled" && req.admin_notes);
+            if (!req || !(status === "pending_admin_approval" || status === "approved_scheduled" || showNotes)) {
+                banner.classList.add("hidden");
+                banner.innerHTML = "";
+                return;
+            }
+            const stops = [];
+            if (req.morning_stop_name) stops.push(`Morning: ${escapeHtml(req.morning_stop_name)}`);
+            if (req.evening_stop_name && req.evening_stop_name !== req.morning_stop_name) stops.push(`Evening: ${escapeHtml(req.evening_stop_name)}`);
+            const stopLabel = stops.length ? stops.join(" • ") : escapeHtml(req.desired_stop_name || "Requested stop");
+            const busLabel = req.target_bus_number ? ` on Bus ${escapeHtml(req.target_bus_number)}` : "";
+            const date = escapeHtml(req.effective_date || "");
+            let title, note, tone;
+            if (status === "pending_admin_approval") {
+                tone = ["#fffbeb", "#fde68a", "#92400e"];
+                title = "Permanent change waiting for admin approval";
+                note = `Starts ${date} if approved. Your current stop stays until then.`;
+            } else if (status === "approved_scheduled") {
+                tone = ["#f0f9ff", "#bae6fd", "#0369a1"];
+                title = "Permanent change approved";
+                note = `Starts on ${date}. Your current stop stays until then.`;
+            } else {
+                tone = ["#fff1f2", "#fecdd3", "#be123c"];
+                title = status === "rejected" ? "Last permanent request was rejected" : "Last permanent change was not applied";
+                note = req.admin_notes ? `Reason: ${escapeHtml(req.admin_notes)}` : "You can submit a new request below.";
+            }
+            const cancelBtn = req.can_cancel
+                ? `<button type="button" onclick="window.StopSelector && window.StopSelector.cancelPermanentRequest()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:11px;cursor:pointer;">Cancel request</button>`
+                : "";
+            banner.className = "";
+            banner.style.cssText = `padding:12px;border-radius:12px;background:${tone[0]};border:1px solid ${tone[1]};font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;`;
+            banner.innerHTML = `
+                <div style="min-width:0;flex:1;">
+                    <div style="font-weight:800;color:${tone[2]};">${title}</div>
+                    <div style="font-weight:600;color:#0f172a;margin-top:2px;">${stopLabel}${busLabel}</div>
+                    <div style="font-size:11px;color:${tone[2]};margin-top:2px;">${note}</div>
+                </div>
+                ${cancelBtn}
+            `;
+        }
+
+        async function cancelPermanentRequest() {
+            const token = getToken();
+            const base = getApiBase();
+            if (!token) {
+                showInlineAlert("error", "Session expired. Please login again.");
+                return;
+            }
+            if (typeof window !== "undefined" && typeof window.confirm === "function"
+                && !window.confirm("Cancel your permanent stop change request?")) {
+                return;
+            }
+            const studentQuery = (state.context && state.context.studentId)
+                ? `?student_id=${encodeURIComponent(state.context.studentId)}`
+                : "";
+            try {
+                const res = await fetch(`${base}/student/permanent-stop-change${studentQuery}`, {
+                    method: "DELETE",
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.detail || "Unable to cancel the request.");
+                state.perm.pendingRequest = null;
+                renderPermStatusBanner();
+                updateSubmitState();
+                showInlineAlert("success", "Permanent stop change request cancelled.");
+                if (typeof window !== "undefined" && typeof window.loadPermanentStopStatus === "function") {
+                    await window.loadPermanentStopStatus();
+                }
+            } catch (err) {
+                showInlineAlert("error", err.message || "Failed to cancel the request.");
+            }
         }
 
         function renderTempUI() {
@@ -715,6 +804,7 @@
         }
 
         function renderPermUI() {
+            renderPermStatusBanner();
             const diffDropToggle = document.getElementById("stopSelectorPermDiffDropToggle");
             const morningPreview = document.getElementById("stopSelectorPermMorningPreview");
             const eveningPreview = document.getElementById("stopSelectorPermEveningPreview");
@@ -1214,10 +1304,11 @@
                 : "";
 
             try {
-                const [myRes, allRes, activeTempRes] = await Promise.all([
+                const [myRes, allRes, activeTempRes, permRes] = await Promise.all([
                     fetch(`${base}/student/my-route-stops${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }),
                     fetch(`${base}/student/all-bus-routes${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }),
-                    fetch(`${base}/student/temporary-stop-change${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }).catch(() => null)
+                    fetch(`${base}/student/temporary-stop-change${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }).catch(() => null),
+                    fetch(`${base}/student/permanent-stop-change${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }).catch(() => null)
                 ]);
 
                 if (myRes && myRes.ok) {
@@ -1236,8 +1327,13 @@
                     const activeData = await activeTempRes.json();
                     state.temp.activeChange = activeData && (activeData.active || activeData.scheduled) ? activeData : null;
                 }
+                if (permRes && permRes.ok) {
+                    const permData = await permRes.json().catch(() => null);
+                    state.perm.pendingRequest = permData && permData.has_request ? permData : null;
+                }
                 populateDropdowns();
                 renderTempActiveBanner();
+                renderPermStatusBanner();
 
                 if (typeof document !== "undefined") {
                     const mapModal = document.getElementById("stopSelectorFullscreenMap");
@@ -1342,11 +1438,12 @@
                 showInlineAlert("error", "Session expired. Please login again.");
                 return;
             }
-            const studentQuery = (state.context && state.context.studentId)
-                ? `?student_id=${encodeURIComponent(state.context.studentId)}`
-                : "";
+            const params = new URLSearchParams();
+            if (state.context && state.context.studentId) params.set("student_id", state.context.studentId);
+            if (state.temp.activeChange && state.temp.activeChange.request_id) params.set("request_id", state.temp.activeChange.request_id);
+            const query = params.toString() ? `?${params.toString()}` : "";
             try {
-                const res = await fetch(`${base}/student/temporary-stop-change${studentQuery}`, {
+                const res = await fetch(`${base}/student/temporary-stop-change${query}`, {
                     method: "DELETE",
                     headers: { "Authorization": `Bearer ${token}` }
                 });
@@ -1355,8 +1452,9 @@
                 state.temp.activeChange = null;
                 window.temporaryStopChange = null;
                 renderTempActiveBanner();
-                showInlineAlert("success", "Active temporary stop cancelled.");
+                showInlineAlert("success", "Temporary stop cancelled.");
                 await refreshHostAfterStopChange(null);
+                await loadReferenceData();
             } catch (err) {
                 showInlineAlert("error", err.message || "Failed to cancel temporary stop.");
             }
@@ -1401,12 +1499,17 @@
                         pending_approval: data.status === "pending_admin_approval"
                     };
                     renderTempActiveBanner();
-                    showInlineAlert("success", "Temporary stop scheduled successfully!");
-                    if (typeof featureNotify === "function") {
-                        featureNotify("ok", "Temporary Stop Set", "Your temporary stop change request has been registered.");
+                    if (data.warning) {
+                        showInlineAlert("success", `Temporary stop scheduled. ${data.warning}`);
+                        if (typeof featureNotify === "function") featureNotify("warning", "Temporary Stop Set", data.warning);
+                    } else {
+                        showInlineAlert("success", "Temporary stop scheduled successfully!");
+                        if (typeof featureNotify === "function") {
+                            featureNotify("ok", "Temporary Stop Set", "Your temporary stop change request has been registered.");
+                        }
                     }
                     await refreshHostAfterStopChange(data);
-                    if (typeof document !== "undefined") setTimeout(close, 1000);
+                    if (typeof document !== "undefined") setTimeout(close, data.warning ? 3500 : 1000);
                 } catch (err) {
                     showInlineAlert("error", err.message || "Failed to schedule temporary stop.");
                 } finally {
@@ -1433,6 +1536,9 @@
                     const data = await res.json().catch(() => ({}));
                     if (!res.ok) throw new Error(data.detail || "Unable to submit permanent stop change request.");
 
+                    state.perm.pendingRequest = { ...data, has_request: true, can_cancel: true,
+                        morning_stop_name: data.desired_stop_name, effective_date: data.effective_date };
+                    renderPermStatusBanner();
                     showInlineAlert("success", "Permanent stop change request submitted for admin approval!");
                     if (typeof featureNotify === "function") {
                         featureNotify("ok", "Request Submitted", "Permanent stop change request submitted for admin approval.");
@@ -1630,6 +1736,8 @@
             selectBusForDirection,
             checkLocationBuses,
             cancelActiveTempChange,
+            cancelPermanentRequest,
+            renderPermStatusBanner,
             submit,
             onCancelOrRemove,
             checkRouteCoverage,

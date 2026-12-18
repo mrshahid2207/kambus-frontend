@@ -674,3 +674,59 @@ describe('Unfilled fields are hints, not errors', () => {
         assert.ok(!check.hint);
     });
 });
+
+describe('Stop change requests in progress', () => {
+    test('A pending or approved-not-started permanent request blocks a second request', () => {
+        const instance = StopSelector.createStopSelector({ apiBase: 'https://api.example.test', getToken: () => 't' });
+        instance.setMode('permanent');
+        instance.state.perm.effectiveDate = '2026-12-30';
+        instance.state.perm.differentDrop = false;
+        instance.onPermMorningSelected({ stopId: 101, stopName: 'Central Square', latitude: 18.001, longitude: 79.501, address: 'Central Square' });
+
+        instance.state.perm.pendingRequest = { status: 'pending_admin_approval', can_cancel: true };
+        const pending = instance.isPermValid();
+        assert.equal(pending.valid, false);
+        assert.match(pending.reason, /waiting for approval/);
+
+        instance.state.perm.pendingRequest = { status: 'approved_scheduled', can_cancel: true };
+        assert.match(instance.isPermValid().reason, /hasn't started yet/);
+
+        instance.state.perm.pendingRequest = { status: 'rejected', can_cancel: false };
+        assert.doesNotMatch(String(instance.isPermValid().reason || ''), /Cancel it above/);
+    });
+
+    test('Cancel permanent request calls the permanent endpoint, not the temporary one', async () => {
+        const origFetch = global.fetch;
+        const calls = [];
+        global.fetch = async (url, opts) => {
+            calls.push([String(url), opts && opts.method]);
+            return { ok: true, json: async () => ({ success: true }) };
+        };
+        try {
+            const instance = StopSelector.createStopSelector({ apiBase: 'https://api.example.test', getToken: () => 't' });
+            instance.state.perm.pendingRequest = { status: 'pending_admin_approval', can_cancel: true };
+            await instance.cancelPermanentRequest();
+            assert.deepEqual(calls[0], ['https://api.example.test/student/permanent-stop-change', 'DELETE']);
+            assert.equal(instance.state.perm.pendingRequest, null);
+        } finally {
+            global.fetch = origFetch;
+        }
+    });
+
+    test('Cancel temporary stop cancels the exact change shown in the banner', async () => {
+        const origFetch = global.fetch;
+        const calls = [];
+        global.fetch = async (url, opts) => {
+            calls.push([String(url), opts && opts.method]);
+            return { ok: true, json: async () => ({ success: true }) };
+        };
+        try {
+            const instance = StopSelector.createStopSelector({ apiBase: 'https://api.example.test', getToken: () => 't' });
+            instance.state.temp.activeChange = { request_id: 42, status: 'active', active: true };
+            await instance.cancelActiveTempChange();
+            assert.deepEqual(calls[0], ['https://api.example.test/student/temporary-stop-change?request_id=42', 'DELETE']);
+        } finally {
+            global.fetch = origFetch;
+        }
+    });
+});
