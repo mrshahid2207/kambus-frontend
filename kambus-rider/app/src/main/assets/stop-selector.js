@@ -39,6 +39,7 @@
                 endDate: "",
                 candidateBusId: null,
                 activeChange: null,
+                savedKey: null, // the booking just saved, not re-checked
                 preview: null, // B7: server dry-run of the booking { key, loading, ok, detail, warning, warningCode, notice }
                 routeCheck: { loading: false, checked: false, onRoute: true, message: "", candidates: [], blocked: false, version: 0 }
             },
@@ -361,7 +362,9 @@
             candEl.innerHTML = rc.candidates.map((c) => {
                 const bid = Number(c.bus_id);
                 const checked = Number(f.candidateBusId) === bid ? "checked" : "";
-                const eta = Number.isFinite(Number(c.eta_minutes)) ? `ETA ~${c.eta_minutes} min` : "Route verified";
+                const eta = c.left_college
+                    ? "Left college tonight: for later dates only"
+                    : (c.eta_minutes != null && Number.isFinite(Number(c.eta_minutes)) ? `ETA ~${c.eta_minutes} min` : "Route verified");
                 const occ = c.capacity == null ? "" : ` · Occupancy: ${c.occupancy ?? 0}/${c.capacity}`;
                 const ownTag = c.is_own_bus ? ` <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#dcfce7;color:#166534;">My Bus</span>` : "";
                 const recTag = (!c.is_own_bus && c.is_recommended) ? ` <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#e0f2fe;color:#0369a1;">Recommended</span>` : "";
@@ -884,6 +887,10 @@
             try { payload = buildTemporaryPayload(); } catch (err) { payload = null; }
             if (!payload) return { check, info: null };
             const key = JSON.stringify(payload);
+            // The booking just saved is not checked again (it would overlap itself).
+            if (state.temp.savedKey === key) {
+                return { check: { valid: false, hint: true, reason: "Booked. Change the stop or dates to make another booking." }, info: null };
+            }
             const pv = state.temp.preview;
             if (!pv || pv.key !== key) {
                 runTempPreview(payload, key);
@@ -1555,6 +1562,7 @@
                     };
                     renderTempActiveBanner();
                     state.temp.preview = null;
+                    try { state.temp.savedKey = JSON.stringify(buildTemporaryPayload()); } catch (err) { state.temp.savedKey = null; }
                     if (data.warning_code === "bus_passed_stop") {
                         // A4: the stop is saved for later trips; today the student still needs a bus.
                         showMissedBusAction(data.warning);
@@ -1785,6 +1793,8 @@
             state.temp.endDate = "";
             state.temp.candidateBusId = null;
             state.temp.activeChange = null;
+            state.temp.savedKey = null;
+            state.temp.preview = null;
             state.temp.routeCheck = { loading: false, checked: false, onRoute: true, message: "", candidates: [], blocked: false, version: 0 };
 
             state.perm.differentDrop = false;

@@ -4218,7 +4218,7 @@ function renderAltBusChangeOptions(box, data) {
         text.style.cssText = "font-size:12px;";
         text.textContent = option.eligible
             ? `Bus ${option.bus_number}${option.is_current ? " (your replacement)" : ""}`
-            : `Bus ${option.bus_number || "—"}: ${option.reason || "not available"}`;
+            : (option.reason || `Bus ${option.bus_number || "—"} is not available`);
         row.appendChild(text);
         if (option.eligible) {
             const action = document.createElement("button");

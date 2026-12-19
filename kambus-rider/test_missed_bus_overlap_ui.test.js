@@ -210,3 +210,24 @@ describe('B5/B6: change pickup or bus on the replacement', () => {
         assert.match(STUDENT_JS, /!activeAlternativeAllotment\.stop_passed && !activeAlternativeAllotment\.on_replacement_journey/);
     });
 });
+
+describe('Bus list on the booking screen', () => {
+    const SRC = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/stop-selector.js'), 'utf8');
+    test('a bus with no ETA never shows "null"', () => {
+        assert.match(SRC, /c\.eta_minutes != null && Number\.isFinite\(Number\(c\.eta_minutes\)\)/);
+    });
+    test('an evening bus that left college is labelled for later dates only (EV6)', () => {
+        assert.match(SRC, /c\.left_college\s*\n?\s*\? "Left college tonight: for later dates only"/);
+    });
+    test('the booking just saved is not checked again', async () => {
+        await withFetch(() => reply(200, { success: true, status: 'active', warning: null }), async (calls) => {
+            const s = await newTempSelector();
+            await s.submit();
+            const n = calls.length;
+            const out = s.tempPreviewOutcome(s.isTempValid());
+            assert.equal(out.check.valid, false);
+            assert.match(out.check.reason, /^Booked\./);
+            assert.equal(calls.length, n, 'no preview call for the saved booking');
+        });
+    });
+});
