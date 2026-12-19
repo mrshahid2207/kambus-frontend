@@ -11,15 +11,9 @@ window.WS_BASE = WS_BASE;
 // AUTHENTICATION & SESSION MANAGEMENT
 // ========================================================================
 
+// Token access lives in kambus-auth.js (KambusAuth).
 function getToken() {
-    let token = localStorage.getItem("kambus_token");
-    if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
-        try {
-            token = window.AndroidSession.getToken();
-            if (token) localStorage.setItem("kambus_token", token);
-        } catch (_) {}
-    }
-    return token;
+    return window.KambusAuth.getToken();
 }
 window.getToken = getToken;
 
@@ -78,7 +72,7 @@ async function executeStudentLogout(options = {}) {
     }
 
     // 3. Inform Backend if not skipped and token is present
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!options.skipBackend && token) {
         try {
             const controller = new AbortController();
@@ -97,8 +91,8 @@ async function executeStudentLogout(options = {}) {
     }
 
     // 4. Thoroughly purge all stored student, session, and cache keys
+    window.KambusAuth.clearToken();
     const keysToRemove = [
-        "kambus_token",
         "kambus_role",
         "kambus_user_id",
         "kambus_student_dashboard",
@@ -109,7 +103,6 @@ async function executeStudentLogout(options = {}) {
         "kambus_temporary_stop_draft",
         "kambus_permanent_stop_draft",
         "kambus_qr_pass_cache",
-        "token",
         "role",
         "user_id"
     ];
@@ -252,19 +245,6 @@ const GPS_STALE_AFTER_MS = 120 * 1000;
 const ARRIVAL_DISTANCE_METRES = 80;
 const PASSED_DISTANCE_METRES = 140;
 const FALLBACK_SPEED_KMH = 15;
-
-// ========================================================================
-// JWT TOKEN
-// ========================================================================
-
-function getToken() {
-    let token = localStorage.getItem("kambus_token");
-    if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
-        token = window.AndroidSession.getToken();
-        if (token) localStorage.setItem("kambus_token", token);
-    }
-    return token;
-}
 
 // ========================================================================
 // ETA BANNER
@@ -1201,7 +1181,7 @@ function syncCachedStudentDashboard(busData, stopData) {
         next._cached_at = Date.now();
         localStorage.setItem("kambus_student_dashboard", JSON.stringify(next));
         if (typeof window !== "undefined" && window.AndroidSession && typeof window.AndroidSession.saveSession === "function") {
-            const tok = (typeof getToken === "function" ? getToken() : null) || localStorage.getItem("kambus_token");
+            const tok = getToken();
             const role = localStorage.getItem("kambus_role") || "student";
             const uid = localStorage.getItem("kambus_user_id") || next.user_id || "";
             if (tok && role) {
@@ -2521,7 +2501,7 @@ function initNotificationWebSocket() {
     }
 
     try {
-        notificationSocket = new WebSocket(`${WS_BASE}/ws/notifications?token=${encodeURIComponent(token)}`);
+        notificationSocket = new WebSocket(window.KambusAuth.notificationSocketUrl(WS_BASE, token));
 
         notificationSocket.onopen = () => {
             if (wsReconnectTimer) {
@@ -3635,7 +3615,7 @@ window.setComplaintTargetType = async function(type) {
             });
         }
 
-        const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+        const token = getToken();
         if (token) {
             try {
                 const res = await fetch(`${API_BASE}/student/bus-peers`, {
@@ -3699,7 +3679,7 @@ window.submitStudentComplaint = async function() {
 
     if (errorEl) errorEl.classList.add("hidden");
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     if (submitBtn) {
@@ -4548,7 +4528,7 @@ async function loadAdminMessageHistory() {
     const historyContainer = document.getElementById("adminMessageHistory");
     if (!historyContainer) return;
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) {
         historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Please log in to view conversation.</div>`;
         return;
@@ -4670,7 +4650,7 @@ window.submitMessageToAdmin = async function() {
     }
     if (errorEl) errorEl.classList.add("hidden");
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) {
         featureNotify("warning", "Session expired", "Please login again.");
         return;
@@ -4855,7 +4835,7 @@ window.openStudentProfileModal = async function() {
 
     modal.classList.remove("hidden");
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     try {
@@ -4915,7 +4895,7 @@ window.closeStudentProfileModal = function() {
 
 window.submitStudentProfile = async function(event) {
     if (event) event.preventDefault();
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     const btn = document.getElementById("btnSaveProfile");
@@ -5119,7 +5099,7 @@ function updatePermSubmitState() {
 }
 
 window.loadPermanentStopStatus = async function() {
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return null;
 
     const statusCard = document.getElementById("permRequestStatusCard");
@@ -5375,7 +5355,7 @@ window.checkPermStopRoute = async function() {
         }
         return;
     }
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     savePermStopDraft();
@@ -5632,7 +5612,7 @@ window.openPermanentStopModal = async function() {
     await window.loadPermanentStopStatus();
 
     // Load bus routes and student's regular route stops
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (token) {
         try {
             const [busesRes, myStopsRes] = await Promise.all([
@@ -5689,7 +5669,7 @@ window.submitPermanentStopChange = async function(event) {
         }
         return;
     }
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     savePermStopDraft();

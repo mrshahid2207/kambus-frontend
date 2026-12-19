@@ -80,7 +80,7 @@
             if (options.getToken) return options.getToken();
             if (typeof window !== "undefined" && typeof window.getToken === "function") return window.getToken();
             try {
-                return (typeof localStorage !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("kambus_token") : null);
+                return (typeof window !== "undefined" && window.KambusAuth) ? window.KambusAuth.getToken() : null;
             } catch (e) {
                 return null;
             }

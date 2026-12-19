@@ -135,13 +135,9 @@
     // --------------------------------------------------------------------
     // Utility Functions
     // --------------------------------------------------------------------
+    // Token access lives in kambus-auth.js (KambusAuth).
     function getToken() {
-        let token = localStorage.getItem("kambus_token");
-        if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
-            token = window.AndroidSession.getToken();
-            if (token) localStorage.setItem("kambus_token", token);
-        }
-        return token;
+        return window.KambusAuth.getToken();
     }
 
     function getRole() {
@@ -283,7 +279,7 @@
                 throw new Error("Invalid parent session received from server.");
             }
 
-            localStorage.setItem("kambus_token", data.access_token);
+            window.KambusAuth.setToken(data.access_token);
             localStorage.setItem("kambus_role", data.role);
             localStorage.setItem("kambus_user_id", data.user_id || "");
 
@@ -351,12 +347,11 @@
                 clearTimeout(timeoutId);
             } catch (_) {}
         }
+        window.KambusAuth.clearToken();
         const keysToRemove = [
-            "kambus_token",
             "kambus_role",
             "kambus_user_id",
             "kambus_parent_device_token",
-            "token",
             "role",
             "user_id"
         ];
@@ -1165,7 +1160,7 @@
     // Campus Plan Entitlements & Live Auto-Refresh
     // --------------------------------------------------------------------
     async function loadParentCampusEntitlements() {
-        const token = localStorage.getItem("kambus_token");
+        const token = getToken();
         if (!token) return;
         try {
             const res = await fetch(`${API_BASE}/me/entitlements`, {

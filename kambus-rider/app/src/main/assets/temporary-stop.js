@@ -21,7 +21,7 @@
 
     function getAuthToken() {
         if (typeof window.getToken === "function") return window.getToken();
-        return localStorage.getItem("kambus_token") || localStorage.getItem("token") || sessionStorage.getItem("token") || "";
+        return window.KambusAuth.getToken() || "";
     }
 
     function featureNotify(type, title, message) {
