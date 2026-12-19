@@ -231,3 +231,31 @@ describe('Bus list on the booking screen', () => {
         });
     });
 });
+
+describe('Evening wording on the dashboard', () => {
+    function labelFor(data) {
+        const start = STUDENT_JS.indexOf('function updateStopCardLabel(');
+        let depth = 0, i = STUDENT_JS.indexOf('{', start);
+        for (; i < STUDENT_JS.length; i++) {
+            if (STUDENT_JS[i] === '{') depth++;
+            else if (STUDENT_JS[i] === '}' && --depth === 0) break;
+        }
+        const label = { textContent: 'Pickup Stop' };
+        const ctx = { document: { getElementById: (id) => (id === 'myStopLabel' ? label : null) }, data };
+        vm.createContext(ctx);
+        vm.runInContext(STUDENT_JS.slice(start, i + 1) + '\nupdateStopCardLabel(data);', ctx);
+        return label.textContent;
+    }
+    test('the stop card says Drop-off Stop on an evening trip', () => {
+        assert.equal(labelFor({ active_trip: true, trip_type: 'evening' }), 'Drop-off Stop');
+        assert.equal(labelFor({ active_trip: true, trip_type: 'morning' }), 'Pickup Stop');
+        assert.equal(labelFor({ active_trip: false, trip_type: 'evening' }), 'Pickup Stop');
+    });
+    test('the label element exists and is updated on every bus load', () => {
+        assert.match(STUDENT_HTML, /<span id="myStopLabel">Pickup Stop<\/span>/);
+        assert.match(STUDENT_JS, /busTripActive = data\.active_trip === true;\s*\n\s*updateStopCardLabel\(data\);/);
+    });
+    test('an evening replacement says to board at college', () => {
+        assert.match(STUDENT_JS, /data\.trip_type === "evening"\s*\n?\s*\? `Board Bus \$\{data\.alternative_bus_number \|\| "—"\} at college before it leaves\.`/);
+    });
+});

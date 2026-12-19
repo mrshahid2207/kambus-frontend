@@ -1400,6 +1400,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         assignedBusId = data.bus_id;
         studentAssignment = data;
         busTripActive = data.active_trip === true;
+        updateStopCardLabel(data);
         studentStopPassed = busTripActive && data.stop_passed === true;
         // After a restart/reload the app has forgotten an active wait request;
         // look it up once per trip so its status, countdown, cancel and
@@ -1475,6 +1476,14 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
 // ========================================================================
 // MY STOP STATE & API
 // ========================================================================
+
+// On an evening trip the student's stop is where they get off, not a pickup.
+function updateStopCardLabel(data) {
+    const label = document.getElementById("myStopLabel");
+    if (!label) return;
+    const evening = data && data.active_trip === true && data.trip_type === "evening";
+    label.textContent = evening ? "Drop-off Stop" : "Pickup Stop";
+}
 
 function setMyStopState(name, route, bus, driver, showRetry = false) {
     const fields = [
@@ -4101,7 +4110,11 @@ async function requestAlternativeBus() {
         const etaText = Number.isFinite(Number(data.eta_minutes)) && data.eta_minutes !== null
             ? ` It should reach ${data.stop_name || "your stop"} in about ${Math.max(1, Math.round(Number(data.eta_minutes)))} min.`
             : "";
-        featureNotify("success", "Alt Bus allotted", `Board Bus ${data.alternative_bus_number || "—"} today.${etaText}`);
+        // Evening: the student boards at college, so say where to board.
+        const boardText = data.trip_type === "evening"
+            ? `Board Bus ${data.alternative_bus_number || "—"} at college before it leaves.`
+            : `Board Bus ${data.alternative_bus_number || "—"} today.`;
+        featureNotify("success", "Alt Bus allotted", `${boardText}${etaText}`);
         // Refresh the dashboard so the map and header immediately use the alternative bus.
         clearStudentAssignmentTracking();
         await loadStudentBus();

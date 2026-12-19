@@ -110,6 +110,7 @@ describe('Cold-start cache reconciliation, single render path & breakdown SOS pe
             extractFunc(src, 'applyStopDataFromPayload'),
             extractFunc(src, 'setMyStopState'),
             extractFunc(src, 'updateStudentDashboard'),
+            extractFunc(src, 'updateStopCardLabel'),
             extractFunc(src, 'loadStudentBus'),
             extractFunc(src, 'loadMyStop'),
         ].join('\n\n');

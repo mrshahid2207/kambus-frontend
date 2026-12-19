@@ -82,6 +82,7 @@ function busLoader() {
         'function updateEtaBanner() {}',
         'async function fetchBusLocation() { calls.location++; }',
         extractFunc(STUDENT_JS, 'getAssignmentDetailsKey'),
+        'function updateStopCardLabel() {}',
         extractFunc(STUDENT_JS, 'loadStudentBus'),
         'this.loadStudentBus = loadStudentBus;',
     ].join('\n');
