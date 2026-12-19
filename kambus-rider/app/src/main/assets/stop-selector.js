@@ -39,6 +39,7 @@
                 endDate: "",
                 candidateBusId: null,
                 activeChange: null,
+                preview: null, // B7: server dry-run of the booking { key, loading, ok, detail, warning, warningCode, notice }
                 routeCheck: { loading: false, checked: false, onRoute: true, message: "", candidates: [], blocked: false, version: 0 }
             },
 
@@ -847,6 +848,52 @@
             }
         }
 
+        // B7: the screen shows exactly what submitting would answer, by asking
+        // the server to run every booking rule without saving.
+        async function runTempPreview(payload, key) {
+            const marker = { key, loading: true };
+            state.temp.preview = marker;
+            const token = getToken();
+            try {
+                const res = await fetch(`${getApiBase()}/student/temporary-stop-change/preview`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (state.temp.preview !== marker) return;
+                const detail = typeof data.detail === "string" ? data.detail : "";
+                if (res.ok) {
+                    state.temp.preview = { key, loading: false, ok: true, warning: data.warning || null,
+                        warningCode: data.warning_code || null, notice: data.notice || null };
+                } else if (res.status >= 500 || (res.status === 404 && (!detail || detail === "Not Found"))) {
+                    // Check unavailable: don't block; submitting still applies every rule.
+                    state.temp.preview = { key, loading: false, ok: true, unavailable: true };
+                } else {
+                    state.temp.preview = { key, loading: false, ok: false, detail: detail || "This booking can't be made." };
+                }
+            } catch (err) {
+                if (state.temp.preview === marker) state.temp.preview = { key, loading: false, ok: true, unavailable: true };
+            }
+            updateSubmitState();
+        }
+
+        function tempPreviewOutcome(check) {
+            if (!check.valid || !getToken()) return { check, info: null };
+            let payload = null;
+            try { payload = buildTemporaryPayload(); } catch (err) { payload = null; }
+            if (!payload) return { check, info: null };
+            const key = JSON.stringify(payload);
+            const pv = state.temp.preview;
+            if (!pv || pv.key !== key) {
+                runTempPreview(payload, key);
+                return { check: { valid: false, hint: true, reason: "Checking your booking..." }, info: null };
+            }
+            if (pv.loading) return { check: { valid: false, hint: true, reason: "Checking your booking..." }, info: null };
+            if (!pv.ok) return { check: { valid: false, reason: pv.detail }, info: null };
+            return { check, info: pv.warning || pv.notice || null };
+        }
+
         function updateSubmitState() {
             if (typeof document === "undefined") return;
 
@@ -855,13 +902,21 @@
             if (!submitBtn) return;
 
             const isTemp = state.mode === "temporary";
-            const check = isTemp ? isTempValid() : isPermValid();
+            let check = isTemp ? isTempValid() : isPermValid();
+            let info = null;
+            if (isTemp) ({ check, info } = tempPreviewOutcome(check));
 
             if (check.valid) {
                 submitBtn.disabled = false;
                 submitBtn.classList.remove("opacity-50", "cursor-not-allowed");
                 submitBtn.textContent = isTemp ? "Confirm Temporary Stop" : "Submit Permanent Request";
-                if (validationMsg) validationMsg.classList.add("hidden");
+                if (validationMsg && info) {
+                    validationMsg.textContent = info;
+                    if (validationMsg.style) validationMsg.style.color = "#b45309";
+                    validationMsg.classList.remove("hidden");
+                } else if (validationMsg) {
+                    validationMsg.classList.add("hidden");
+                }
             } else {
                 submitBtn.disabled = true;
                 submitBtn.classList.add("opacity-50", "cursor-not-allowed");
@@ -1499,9 +1554,15 @@
                         pending_approval: data.status === "pending_admin_approval"
                     };
                     renderTempActiveBanner();
-                    if (data.warning) {
-                        showInlineAlert("success", `Temporary stop scheduled. ${data.warning}`);
+                    state.temp.preview = null;
+                    if (data.warning_code === "bus_passed_stop") {
+                        // A4: the stop is saved for later trips; today the student still needs a bus.
+                        showMissedBusAction(data.warning);
                         if (typeof featureNotify === "function") featureNotify("warning", "Temporary Stop Set", data.warning);
+                    } else if (data.warning || data.notice) {
+                        const text = data.warning || data.notice;
+                        showInlineAlert("success", `Temporary stop scheduled. ${text}`);
+                        if (typeof featureNotify === "function") featureNotify(data.warning ? "warning" : "ok", "Temporary Stop Set", text);
                     } else {
                         showInlineAlert("success", "Temporary stop scheduled successfully!");
                         if (typeof featureNotify === "function") {
@@ -1509,7 +1570,10 @@
                         }
                     }
                     await refreshHostAfterStopChange(data);
-                    if (typeof document !== "undefined") setTimeout(close, data.warning ? 3500 : 1000);
+                    // Keep the screen open when the student has an action to take.
+                    if (typeof document !== "undefined" && data.warning_code !== "bus_passed_stop") {
+                        setTimeout(close, (data.warning || data.notice) ? 3500 : 1000);
+                    }
                 } catch (err) {
                     showInlineAlert("error", err.message || "Failed to schedule temporary stop.");
                 } finally {
@@ -1557,6 +1621,28 @@
 
         async function onCancelOrRemove() {
             close();
+        }
+
+        function showMissedBusAction(message) {
+            if (typeof document === "undefined") return;
+            const el = document.getElementById("stopSelectorAlert");
+            if (!el) return;
+            el.className = "p-3 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300";
+            el.innerHTML = `
+                <div>${escapeHtml(message)}</div>
+                <button type="button" onclick="window.StopSelector && window.StopSelector.openMissedBus()"
+                    style="margin-top:8px;padding:7px 12px;border-radius:8px;border:none;background:#be123c;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
+                    I missed my bus
+                </button>`;
+            el.classList.remove("hidden");
+            if (typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+
+        function openMissedBus() {
+            close();
+            if (typeof window !== "undefined" && typeof window.openMissedBusModal === "function") {
+                window.openMissedBusModal();
+            }
         }
 
         function showInlineAlert(type, message) {
@@ -1737,6 +1823,9 @@
             checkLocationBuses,
             cancelActiveTempChange,
             cancelPermanentRequest,
+            openMissedBus,
+            runTempPreview,
+            tempPreviewOutcome,
             renderPermStatusBanner,
             submit,
             onCancelOrRemove,

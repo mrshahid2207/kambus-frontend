@@ -3985,7 +3985,22 @@ function updateMissedBusButtonUI() {
     if (activeAlternativeAllotment?.active) {
         button.classList.add("hidden");
         if (subtitle) {
-            subtitle.textContent = `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} allotted • ${activeAlternativeAllotment.stop_name || "your stop"}`;
+            subtitle.textContent = "";
+            subtitle.style.flexDirection = "column";
+            subtitle.style.gap = "4px";
+            const label = document.createElement("span");
+            label.textContent = `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} allotted • ${activeAlternativeAllotment.stop_name || "your stop"}`;
+            subtitle.appendChild(label);
+            // B5/B6: a replacement that has not collected the student yet can be moved.
+            if (!activeAlternativeAllotment.stop_passed && !activeAlternativeAllotment.on_replacement_journey) {
+                const change = document.createElement("button");
+                change.type = "button";
+                change.id = "btnAltBusChange";
+                change.textContent = "Change pickup or bus";
+                change.style.cssText = "border:none;background:none;padding:0;color:#166534;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;";
+                change.addEventListener("click", openAltBusChangeModal);
+                subtitle.appendChild(change);
+            }
             subtitle.classList.remove("hidden");
         }
         return;
@@ -4102,6 +4117,150 @@ async function requestAlternativeBus() {
     }
 }
 window.requestAlternativeBus = requestAlternativeBus;
+
+// ---- Replacement bus: move pickup / switch bus (B5, B6) ----
+let altBusChangeCheckVersion = 0;
+
+function altBusChangeError(data, fallback) {
+    const detail = Array.isArray(data?.detail)
+        ? data.detail.map(item => item?.msg || String(item)).join(" ")
+        : data?.detail;
+    return detail || fallback;
+}
+
+async function openAltBusChangeModal() {
+    const modal = document.getElementById("altBusChangeModal");
+    if (!modal || !activeAlternativeAllotment?.active) return;
+    const sub = document.getElementById("altBusChangeSub");
+    if (sub) sub.textContent = `Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} at ${activeAlternativeAllotment.stop_name || "your stop"} stays booked until a change is confirmed`;
+    const options = document.getElementById("altBusChangeOptions");
+    if (options) options.textContent = "Choose a stop to see which buses can pick you up there.";
+    modal.classList.remove("hidden");
+
+    const select = document.getElementById("altBusChangeStop");
+    if (!select) return;
+    select.innerHTML = `<option value="">Loading stops…</option>`;
+    try {
+        const response = await fetch(`${API_BASE}/student/all-bus-routes`, {
+            headers: { "Accept": "application/json", "Authorization": `Bearer ${getToken()}` }
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(altBusChangeError(data, "Could not load stops."));
+        const stops = new Map();
+        for (const bus of data.buses || []) {
+            for (const stop of bus.stops || []) {
+                if (stop && stop.stop_id != null && !stops.has(stop.stop_id)) stops.set(stop.stop_id, stop.name || `Stop ${stop.stop_id}`);
+            }
+        }
+        select.innerHTML = "";
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Select a stop";
+        select.appendChild(placeholder);
+        [...stops.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))).forEach(([id, name]) => {
+            const option = document.createElement("option");
+            option.value = String(id);
+            option.textContent = name;
+            select.appendChild(option);
+        });
+    } catch (error) {
+        select.innerHTML = `<option value="">Stops unavailable</option>`;
+        if (options) options.textContent = error.message || "Could not load stops.";
+    }
+}
+window.openAltBusChangeModal = openAltBusChangeModal;
+
+function closeAltBusChangeModal() {
+    altBusChangeCheckVersion += 1;
+    document.getElementById("altBusChangeModal")?.classList.add("hidden");
+}
+window.closeAltBusChangeModal = closeAltBusChangeModal;
+
+async function checkAltBusChange() {
+    const select = document.getElementById("altBusChangeStop");
+    const box = document.getElementById("altBusChangeOptions");
+    if (!select || !box) return;
+    const stopId = Number(select.value);
+    const version = ++altBusChangeCheckVersion;
+    if (!stopId) {
+        box.textContent = "Choose a stop to see which buses can pick you up there.";
+        return;
+    }
+    box.textContent = "Checking buses for this stop…";
+    try {
+        const response = await fetch(`${API_BASE}/student/missed-bus/allotment/check`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${getToken()}` },
+            body: JSON.stringify({ stop_id: stopId })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (version !== altBusChangeCheckVersion) return;
+        if (!response.ok) throw new Error(altBusChangeError(data, "Could not check this stop."));
+        renderAltBusChangeOptions(box, data);
+    } catch (error) {
+        if (version === altBusChangeCheckVersion) box.textContent = error.message || "Could not check this stop.";
+    }
+}
+window.checkAltBusChange = checkAltBusChange;
+
+function renderAltBusChangeOptions(box, data) {
+    box.textContent = "";
+    const options = Array.isArray(data.options) ? data.options : [];
+    if (!options.some(option => option.eligible)) {
+        const none = document.createElement("p");
+        none.textContent = `No bus can pick you up at ${data.stop_name || "this stop"} now. Your replacement bus is unchanged.`;
+        box.appendChild(none);
+    }
+    for (const option of options) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #e2e8f0;";
+        const text = document.createElement("span");
+        text.style.cssText = "font-size:12px;";
+        text.textContent = option.eligible
+            ? `Bus ${option.bus_number}${option.is_current ? " (your replacement)" : ""}`
+            : `Bus ${option.bus_number || "—"}: ${option.reason || "not available"}`;
+        row.appendChild(text);
+        if (option.eligible) {
+            const action = document.createElement("button");
+            action.type = "button";
+            action.className = "kx-btn kx-btn--primary";
+            action.style.cssText = "width:auto;min-height:32px;padding:4px 10px;font-size:12px;margin:0;";
+            action.textContent = option.is_current ? "Move pickup here" : `Switch to Bus ${option.bus_number}`;
+            action.addEventListener("click", () => confirmAltBusChange(data.stop_id, option.is_current ? null : option.bus_id, action));
+            row.appendChild(action);
+        }
+        box.appendChild(row);
+    }
+}
+
+async function confirmAltBusChange(stopId, busId, button) {
+    if (studentFeatureSubmitting) return;
+    studentFeatureSubmitting = true;
+    if (button) { button.disabled = true; button.textContent = "Saving…"; }
+    try {
+        const body = { stop_id: stopId };
+        if (busId != null) body.bus_id = busId;
+        const response = await fetch(`${API_BASE}/student/missed-bus/allotment/change`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${getToken()}` },
+            body: JSON.stringify(body)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(altBusChangeError(data, "Change failed. Your replacement bus is unchanged."));
+        activeAlternativeAllotment = { ...(activeAlternativeAllotment || {}), ...data, active: true, trip_active: true };
+        closeAltBusChangeModal();
+        updateMissedBusButtonUI();
+        featureNotify("success", "Replacement updated", data.message || "Your replacement pickup was updated.");
+        clearStudentAssignmentTracking();
+        await loadStudentBus();
+    } catch (error) {
+        featureNotify("error", "Change not made", error.message || "Your replacement bus is unchanged.");
+        if (button) { button.disabled = false; button.textContent = "Try again"; }
+    } finally {
+        studentFeatureSubmitting = false;
+    }
+}
+window.confirmAltBusChange = confirmAltBusChange;
 
 function formatDateForInput(date) {
     const d = date instanceof Date ? date : new Date(date);
