@@ -603,7 +603,7 @@ function updateCollegeMarker() {
     collegeMarker = L.marker([COLLEGE_LOCATION.latitude, COLLEGE_LOCATION.longitude], {
         icon: collegeIcon,
         zIndexOffset: 200
-    }).addTo(map).bindPopup(`<strong>${COLLEGE_LOCATION.name}</strong>`);
+    }).addTo(map).bindPopup(`<strong>${escapeHtml(COLLEGE_LOCATION.name)}</strong>`);
 }
 
 // ========================================================================
@@ -879,9 +879,9 @@ function updateStopMarker() {
                        background:${badgeColor};color:#fff;padding:2px 8px;border-radius:99px;display:inline-block;margin-bottom:5px;">
             ${badgeLabel}
           </span>
-          <div style="font-size:13px;font-weight:800;color:#0f172a;line-height:1.3;">${assignedStop.name}</div>
+          <div style="font-size:13px;font-weight:800;color:#0f172a;line-height:1.3;">${escapeHtml(assignedStop.name)}</div>
           ${isTemp && assignedStop.temporary_start_date
-              ? `<div style="font-size:11px;font-weight:700;color:#0284c7;margin-top:3px;">${assignedStop.temporary_start_date} → ${assignedStop.temporary_end_date}</div>`
+              ? `<div style="font-size:11px;font-weight:700;color:#0284c7;margin-top:3px;">${escapeHtml(assignedStop.temporary_start_date)} → ${escapeHtml(assignedStop.temporary_end_date)}</div>`
               : ""}
         </div>`;
 
@@ -951,8 +951,8 @@ function updateBusOnMap(data) {
         busMarker.bindPopup(`
             <div style="text-align:center">
                 <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
-                ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
-                Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h
+                ${escapeHtml(formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" }))}<br>
+                Speed: ${escapeHtml(data.speed !== null && data.speed !== undefined ? data.speed : "—")} km/h
             </div>
         `);
 
@@ -994,8 +994,8 @@ function updateBusOnMap(data) {
     busMarker.setPopupContent(`
         <div style="text-align:center">
             <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
-            ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
-            Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h<br>
+            ${escapeHtml(formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" }))}<br>
+            Speed: ${escapeHtml(data.speed !== null && data.speed !== undefined ? data.speed : "—")} km/h<br>
             <small>Updated: ${data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : "Live"}</small>
             ${data.is_waiting ? "<br><strong class=\"text-danger\">Waiting at stop</strong>" : ""}
         </div>
@@ -3221,10 +3221,10 @@ function renderDriverPollsList() {
         const displayText = formatComplaintReason(rawReason, rawDescription, poll.message);
         const formattedTime = formatComplaintDateTime({ ...payload, ...poll });
 
-        const safeDriverName = (typeof escapeHtml === "function") ? escapeHtml(driverName) : driverName;
-        const safeBusNumber = (typeof escapeHtml === "function") ? escapeHtml(busNumber) : busNumber;
-        const safeDisplayText = (typeof escapeHtml === "function") ? escapeHtml(displayText) : displayText;
-        const safeTime = (typeof escapeHtml === "function") ? escapeHtml(formattedTime) : formattedTime;
+        const safeDriverName = escapeHtml(driverName);
+        const safeBusNumber = escapeHtml(busNumber);
+        const safeDisplayText = escapeHtml(displayText);
+        const safeTime = escapeHtml(formattedTime);
 
         const timeRowHtml = formattedTime ? `
             <div style="padding: 6px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px;">
@@ -3237,7 +3237,7 @@ function renderDriverPollsList() {
         // With no description the server sends the reason code as complaint_text.
         const descriptionRepeatsReason = rawDescription && String(rawDescription).trim() === String(rawReason).trim();
         const descHtml = (rawDescription && rawDescription.trim() && !descriptionRepeatsReason && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
-            ? `<p style="margin: 4px 0 0; font-size: 11px; font-weight: 500; color: #92400e; line-height: 1.35;">${(typeof escapeHtml === "function") ? escapeHtml(rawDescription.trim()) : rawDescription.trim()}</p>`
+            ? `<p style="margin: 4px 0 0; font-size: 11px; font-weight: 500; color: #92400e; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
             : '';
 
         return `
@@ -3517,16 +3517,15 @@ function resetDriverComplaintModal() {
 
 let allBusPeers = [];
 
-if (typeof escapeHtml !== "function") {
-    var escapeHtml = function(str) {
-        if (str == null) return "";
-        return String(str)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#039;");
-    };
+// Every server-provided string put into innerHTML / popup HTML goes through this.
+function escapeHtml(str) {
+    if (str == null) return "";
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
 }
 
 function formatPeerPrivacyName(rawName, rollNumber) {
@@ -3562,7 +3561,7 @@ function renderComplaintTargetStudents(peers, audience) {
 
     const currentVal = select.value;
     select.innerHTML = `<option value="">-- Select student on your bus --</option>` +
-        filtered.map(p => `<option value="${p.student_id}">${escapeHtml(formatPeerPrivacyName(p.name, p.roll_number))}</option>`).join("");
+        filtered.map(p => `<option value="${escapeHtml(p.student_id)}">${escapeHtml(formatPeerPrivacyName(p.name, p.roll_number))}</option>`).join("");
     if (currentVal && filtered.some(p => String(p.student_id) === String(currentVal))) {
         select.value = currentVal;
     }
@@ -4590,9 +4589,9 @@ async function loadAdminMessageHistory() {
                         <div class="bg-[#17333f] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
                             <div class="flex items-center justify-between gap-2 text-[10px] text-teal-300">
                                 <span class="font-bold uppercase tracking-wider">${isBus ? 'Bus Query' : 'General'}</span>
-                                <span>${timeStr}</span>
+                                <span>${escapeHtml(timeStr)}</span>
                             </div>
-                            <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.message) : m.message}</p>
+                            <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(m.message)}</p>
                         </div>
                     </div>
 
@@ -4603,9 +4602,9 @@ async function loadAdminMessageHistory() {
                                 <div class="flex items-center gap-1.5 text-[10px] text-teal-700 font-bold">
                                     <span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
                                     <span>${escapeHtml(m.admin_name || 'Transport Admin')}</span>
-                                    ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${replyTimeStr}</span>` : ''}
+                                    ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${escapeHtml(replyTimeStr)}</span>` : ''}
                                 </div>
-                                <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.reply) : m.reply}</p>
+                                <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(m.reply)}</p>
                             </div>
                         </div>
                     ` : `
@@ -5144,11 +5143,11 @@ window.loadPermanentStopStatus = async function() {
         if (data.has_request) {
             statusCard.classList.remove("hidden");
 
-            let stopDisplay = `<strong>${data.desired_stop_name || ('Stop #' + data.desired_stop_id)}</strong>`;
+            let stopDisplay = `<strong>${escapeHtml(data.desired_stop_name || ('Stop #' + data.desired_stop_id))}</strong>`;
             if (data.morning_stop_name || data.evening_stop_name) {
                 const parts = [];
-                if (data.morning_stop_name) parts.push(`Morning: <strong>${data.morning_stop_name}</strong>`);
-                if (data.evening_stop_name) parts.push(`Evening: <strong>${data.evening_stop_name}</strong>`);
+                if (data.morning_stop_name) parts.push(`Morning: <strong>${escapeHtml(data.morning_stop_name)}</strong>`);
+                if (data.evening_stop_name) parts.push(`Evening: <strong>${escapeHtml(data.evening_stop_name)}</strong>`);
                 stopDisplay = parts.join(" | ");
             }
             if (data.selected_latitude && data.selected_longitude) {
@@ -5162,13 +5161,13 @@ window.loadPermanentStopStatus = async function() {
                         <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-amber-200 text-amber-900">
                             Pending Admin Approval
                         </span>
-                        <span class="text-[11px] text-amber-700 font-semibold">Submitted ${data.effective_date || ''}</span>
+                        <span class="text-[11px] text-amber-700 font-semibold">Submitted ${escapeHtml(data.effective_date || '')}</span>
                     </div>
                     <p class="mt-1">
                         Requested Stop: ${stopDisplay}
-                        ${data.target_bus_number ? ` on <strong>Bus ${data.target_bus_number}</strong>` : ''}
+                        ${data.target_bus_number ? ` on <strong>Bus ${escapeHtml(data.target_bus_number)}</strong>` : ''}
                     </p>
-                    ${data.reason ? `<p class="mt-1 text-[11px] text-amber-800">Reason: "${data.reason}"</p>` : ''}
+                    ${data.reason ? `<p class="mt-1 text-[11px] text-amber-800">Reason: "${escapeHtml(data.reason)}"</p>` : ''}
                     <p class="mt-1.5 text-[11px] text-amber-700 italic">An administrator is reviewing your request. Your regular stop remains active until approved.</p>
                 `;
                 if (submitBtn) {
@@ -5182,7 +5181,7 @@ window.loadPermanentStopStatus = async function() {
                         <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-emerald-200 text-emerald-900">
                             Approved
                         </span>
-                        <span class="text-[11px] text-emerald-700 font-semibold">${data.effective_date || ''}</span>
+                        <span class="text-[11px] text-emerald-700 font-semibold">${escapeHtml(data.effective_date || '')}</span>
                     </div>
                     <p class="mt-1">
                         Your permanent stop was updated to ${stopDisplay}.
@@ -5201,7 +5200,7 @@ window.loadPermanentStopStatus = async function() {
                         </span>
                     </div>
                     <p class="mt-1">Your previous permanent stop change request was rejected.</p>
-                    ${data.admin_notes ? `<p class="mt-1 text-[11px] font-semibold text-rose-800">Reason: ${data.admin_notes}</p>` : ''}
+                    ${data.admin_notes ? `<p class="mt-1 text-[11px] font-semibold text-rose-800">Reason: ${escapeHtml(data.admin_notes)}</p>` : ''}
                     <p class="mt-1.5 text-[11px] text-rose-700">You may submit a new request below if needed.</p>
                 `;
                 if (submitBtn) {
@@ -5262,7 +5261,7 @@ window.setPermStopDirection = function(direction) {
         if (draft.routeCheck) {
             resEl.classList.remove("hidden");
             resEl.className = draft.routeCheck.on_route ? "kx-notice kx-notice--row kx-notice--ok p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs" : "kx-notice kx-notice--row kx-notice--danger p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs";
-            resEl.innerHTML = `<span>${draft.routeCheck.message || "Route check completed"}</span>`;
+            resEl.innerHTML = `<span>${escapeHtml(draft.routeCheck.message || "Route check completed")}</span>`;
         } else {
             resEl.classList.add("hidden");
         }
@@ -5431,8 +5430,8 @@ window.checkPermStopRoute = async function() {
         if (candEl && Array.isArray(data.candidate_buses) && data.candidate_buses.length > 0) {
             candEl.innerHTML = data.candidate_buses.map(candidate => `
                 <label class="kx-bus-option p-2.5 rounded-xl border border-slate-200 bg-white flex items-center gap-2 cursor-pointer text-xs">
-                    <input type="radio" name="permCandidateBus" value="${candidate.bus_id}" ${candidate.is_recommended ? "checked" : ""}>
-                    <span><strong>Bus ${candidate.bus_number}</strong> — ${candidate.route_name || 'Active Route'} (${candidate.driver_name || 'Driver'})</span>
+                    <input type="radio" name="permCandidateBus" value="${escapeHtml(candidate.bus_id)}" ${candidate.is_recommended ? "checked" : ""}>
+                    <span><strong>Bus ${escapeHtml(candidate.bus_number)}</strong> — ${escapeHtml(candidate.route_name || 'Active Route')} (${escapeHtml(candidate.driver_name || 'Driver')})</span>
                 </label>
             `).join("");
             const selectedRadio = candEl.querySelector("input[name='permCandidateBus']:checked");
@@ -5480,7 +5479,7 @@ function renderPermStopsOnMap() {
             opacity: 1,
             fillOpacity: 0.9
         }).addTo(permStopPickerMap);
-        marker.bindPopup(`<b>${stop.name || 'Stop'}</b><br>Stop #${stop.stop_order || ''}`);
+        marker.bindPopup(`<b>${escapeHtml(stop.name || 'Stop')}</b><br>Stop #${escapeHtml(stop.stop_order || '')}`);
         marker.on("click", () => {
             if (permStopInputMode === "registered") {
                 const select = document.getElementById("permRegisteredStop");
@@ -5564,7 +5563,7 @@ function renderPermRegisteredStopOptions() {
         return;
     }
     select.innerHTML = `<option value="">-- Choose a Stop --</option>` +
-        stops.map(s => `<option value="${s.stop_id}">Stop #${s.stop_order}: ${s.name}</option>`).join("");
+        stops.map(s => `<option value="${escapeHtml(s.stop_id)}">Stop #${escapeHtml(s.stop_order)}: ${escapeHtml(s.name)}</option>`).join("");
 }
 
 window.setPermMapHeading = function(enabled) {
@@ -5651,7 +5650,7 @@ window.openPermanentStopModal = async function() {
             const routeViewSelect = document.getElementById("permRouteView");
             if (routeViewSelect && permAllBuses.length > 0) {
                 routeViewSelect.innerHTML = `<option value="my">My Bus Route</option>` +
-                    permAllBuses.map(b => `<option value="${b.bus_id}">Bus ${b.bus_number} - ${b.route_name || 'Route'}</option>`).join("");
+                    permAllBuses.map(b => `<option value="${escapeHtml(b.bus_id)}">Bus ${escapeHtml(b.bus_number)} - ${escapeHtml(b.route_name || 'Route')}</option>`).join("");
             }
 
             const currentRouteEl = document.getElementById("permCurrentRoute");
