@@ -2203,18 +2203,18 @@
         <div class="kx-head">
             <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.33-6-11a6 6 0 1 1 12 0c0 5.67-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></svg></div>
             <div class="kx-head-text">
-                <h3 class="kx-title">Change pickup or bus</h3>
+                <h3 class="kx-title">Change stop or bus</h3>
                 <p id="altBusChangeSub" class="kx-sub">Your replacement bus stays booked until a change is confirmed</p>
             </div>
             <button type="button" onclick="closeAltBusChangeModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
 
         <div class="kx-body">
-            <label for="altBusChangeStop" class="kx-info-label">New pickup stop</label>
+            <label for="altBusChangeStop" class="kx-info-label">New stop</label>
             <select id="altBusChangeStop" onchange="checkAltBusChange()" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
                 <option value="">Loading stops…</option>
             </select>
-            <div id="altBusChangeOptions" role="status" class="kx-note">Choose a stop to see which buses can pick you up there.</div>
+            <div id="altBusChangeOptions" role="status" class="kx-note">Choose a stop to see which buses can take you there.</div>
             <button type="button" onclick="closeAltBusChangeModal()" class="kx-btn kx-btn--quiet">Close</button>
         </div>
     </div>

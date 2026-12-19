@@ -3996,7 +3996,7 @@ function updateMissedBusButtonUI() {
                 const change = document.createElement("button");
                 change.type = "button";
                 change.id = "btnAltBusChange";
-                change.textContent = "Change pickup or bus";
+                change.textContent = "Change stop or bus";
                 change.style.cssText = "border:none;background:none;padding:0;color:#166534;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;";
                 change.addEventListener("click", openAltBusChangeModal);
                 subtitle.appendChild(change);
@@ -4134,7 +4134,7 @@ async function openAltBusChangeModal() {
     const sub = document.getElementById("altBusChangeSub");
     if (sub) sub.textContent = `Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} at ${activeAlternativeAllotment.stop_name || "your stop"} stays booked until a change is confirmed`;
     const options = document.getElementById("altBusChangeOptions");
-    if (options) options.textContent = "Choose a stop to see which buses can pick you up there.";
+    if (options) options.textContent = "Choose a stop to see which buses can take you there.";
     modal.classList.remove("hidden");
 
     const select = document.getElementById("altBusChangeStop");
@@ -4183,7 +4183,7 @@ async function checkAltBusChange() {
     const stopId = Number(select.value);
     const version = ++altBusChangeCheckVersion;
     if (!stopId) {
-        box.textContent = "Choose a stop to see which buses can pick you up there.";
+        box.textContent = "Choose a stop to see which buses can take you there.";
         return;
     }
     box.textContent = "Checking buses for this stop…";
@@ -4208,7 +4208,7 @@ function renderAltBusChangeOptions(box, data) {
     const options = Array.isArray(data.options) ? data.options : [];
     if (!options.some(option => option.eligible)) {
         const none = document.createElement("p");
-        none.textContent = `No bus can pick you up at ${data.stop_name || "this stop"} now. Your replacement bus is unchanged.`;
+        none.textContent = `No bus can take you at ${data.stop_name || "this stop"} now. Your replacement bus is unchanged.`;
         box.appendChild(none);
     }
     for (const option of options) {
@@ -4225,7 +4225,7 @@ function renderAltBusChangeOptions(box, data) {
             action.type = "button";
             action.className = "kx-btn kx-btn--primary";
             action.style.cssText = "width:auto;min-height:32px;padding:4px 10px;font-size:12px;margin:0;";
-            action.textContent = option.is_current ? "Move pickup here" : `Switch to Bus ${option.bus_number}`;
+            action.textContent = option.is_current ? "Use this stop" : `Switch to Bus ${option.bus_number}`;
             action.addEventListener("click", () => confirmAltBusChange(data.stop_id, option.is_current ? null : option.bus_id, action));
             row.appendChild(action);
         }
@@ -4250,7 +4250,7 @@ async function confirmAltBusChange(stopId, busId, button) {
         activeAlternativeAllotment = { ...(activeAlternativeAllotment || {}), ...data, active: true, trip_active: true };
         closeAltBusChangeModal();
         updateMissedBusButtonUI();
-        featureNotify("success", "Replacement updated", data.message || "Your replacement pickup was updated.");
+        featureNotify("success", "Replacement updated", data.message || "Your replacement bus was updated.");
         clearStudentAssignmentTracking();
         await loadStudentBus();
     } catch (error) {
