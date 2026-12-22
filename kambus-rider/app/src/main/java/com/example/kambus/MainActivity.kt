@@ -101,6 +101,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         fun getUserId(): String? {
             return if (sessionManager.isSessionValid()) sessionManager.getUserId() else null
         }
+
+        /** The phone's real FCM push token (null until Firebase has issued one). */
+        @JavascriptInterface
+        fun getFcmToken(): String? {
+            return getSharedPreferences("kambus", MODE_PRIVATE).getString("fcm_token", null)
+        }
     }
 
     inner class AndroidTTSBridge {
@@ -187,9 +193,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             useWideViewPort = false
             loadWithOverviewMode = false
-            builtInZoomControls = false
+            // Let riders pinch to zoom (no on-screen +/- buttons).
+            setSupportZoom(true)
+            builtInZoomControls = true
             displayZoomControls = false
-            textZoom = 100
+            textZoom = systemTextZoom()
         }
 
         webView.overScrollMode = View.OVER_SCROLL_NEVER
@@ -386,8 +394,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        // Pick up a font size change made in Android settings while we were away.
+        if (::webView.isInitialized) webView.settings.textZoom = systemTextZoom()
         pushWindowInsetsToPage(lastWindowInsets)
     }
+
+    /**
+     * Follow the phone's font size setting, capped at 130% so fixed-height
+     * cards and the map controls still fit on small screens.
+     */
+    private fun systemTextZoom(): Int =
+        (resources.configuration.fontScale * 100).toInt().coerceIn(100, 130)
 
     private fun pushWindowInsetsToPage(insets: WindowInsetsCompat?) {
         if (!::webView.isInitialized) return

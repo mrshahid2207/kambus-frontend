@@ -26,9 +26,12 @@ function extractFunc(src, name) {
 // Runs the real updateEtaBanner from student.js against a fake DOM.
 function etaSandbox() {
     const els = {};
-    const el = id => (els[id] ||= { textContent: '', className: '', dataset: {} });
+    const el = id => (els[id] ||= { textContent: '', className: '', dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, querySelector: () => null });
     const sandbox = {
         document: { getElementById: el },
+        // No window.KambusEta here: these cases use the straight-line fallback.
+        window: {},
+        ETA_PILL_LABELS: {},
         Date, Math, Number,
         assignedStop: { id: 1, name: 'Hanamkonda', latitude: 17.98, longitude: 79.53 },
         hasArrivedAtAssignedStop: false,
@@ -40,10 +43,10 @@ function etaSandbox() {
     };
     vm.createContext(sandbox);
     vm.runInContext([
+        extractFunc(STUDENT_JS, 'setEtaPillState'),
         extractFunc(STUDENT_JS, 'setEtaBanner'),
         extractFunc(STUDENT_JS, 'isFreshLocation'),
         extractFunc(STUDENT_JS, 'distanceInMetres'),
-        extractFunc(STUDENT_JS, 'describeMyStopLive'),
         extractFunc(STUDENT_JS, 'updateMyStopLive'),
         extractFunc(STUDENT_JS, 'updateEtaBanner'),
     ].join('\n\n'), sandbox);

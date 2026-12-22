@@ -1382,6 +1382,7 @@
     window.setTemporaryStopInputMode = setTemporaryStopInputMode;
     window.setTemporaryRouteView = setTemporaryRouteView;
     window.setTemporaryMapHeading = setTemporaryMapHeading;
+    window.updateTemporaryMapHeading = updateTemporaryMapHeading;
     window.initTempStopPickerMap = initTempStopPickerMap;
     window.selectTemporaryPickup = selectTemporaryPickup;
     window.markStudentNotTravelling = markStudentNotTravelling;

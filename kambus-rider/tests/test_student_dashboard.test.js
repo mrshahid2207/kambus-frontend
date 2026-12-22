@@ -38,10 +38,12 @@ test('live location fetch does not call temporary-stop.js internals', () => {
     // updateTemporaryMapHeading lives inside temporary-stop.js's IIFE; calling it
     // from student.js threw on every poll and reset the ETA banner.
     const body = extractFunc(STUDENT_JS, 'fetchBusLocation');
-    assert.doesNotMatch(body, /updateTemporaryMapHeading\s*\(/);
+    // It is reachable only through the window export, and only when that exists.
+    assert.doesNotMatch(body.replace(/window\.updateTemporaryMapHeading/g, ''), /updateTemporaryMapHeading\s*\(/);
+    assert.match(body, /typeof window\.updateTemporaryMapHeading === "function"/);
     const tempStop = fs.readFileSync(path.join(ASSETS, 'temporary-stop.js'), 'utf8');
-    assert.doesNotMatch(tempStop, /window\.updateTemporaryMapHeading\s*=/,
-        'if it is ever exported, call it with a typeof guard instead');
+    assert.match(tempStop, /window\.updateTemporaryMapHeading\s*=/,
+        'temporary-stop.js exports it; student.js calls it only through the guarded window reference');
 });
 
 function busLoader() {
@@ -359,18 +361,4 @@ test('a student with no bus sees a clear empty state, not endless placeholders',
     assert.equal(els.driverPhoneLink.attrs.href, undefined, 'Call must not dial anything');
     assert.ok(els.driverPhoneLink.cls.has('pointer-events-none'));
     assert.match(extractFunc(STUDENT_JS, 'loadStudentBus'), /No bus assigned to this student"\) \{[\s\S]{0,120}showUnassignedState\(\)/);
-});
-
-test('the line under the ETA adds the arrival time instead of repeating the minutes', () => {
-    const ctx = vm.createContext({ Date });
-    vm.runInContext(`${extractFunc(STUDENT_JS, 'describeMyStopLive')}; this.d = describeMyStopLive;`, ctx);
-    const now = new Date(2026, 11, 15, 8, 30, 0);
-    const arrives = ctx.d('~12 mins', now);
-    assert.match(arrives, /^Arrives ≈ /);
-    assert.equal(arrives, `Arrives ≈ ${new Date(2026, 11, 15, 8, 42).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
-    assert.equal(ctx.d('Passed', now), 'Bus has left your stop');
-    assert.equal(ctx.d('Arriving', now), 'Be at your stop now');
-    assert.equal(ctx.d('Waiting • ~3 min', now), 'Bus is waiting at your stop');
-    assert.equal(ctx.d('Updating location…', now), 'Updating location…');
-    assert.doesNotMatch(STUDENT_JS, /mins • Updating location…/, 'the large ETA line must stay short');
 });

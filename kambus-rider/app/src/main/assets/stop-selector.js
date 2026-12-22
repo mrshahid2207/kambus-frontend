@@ -366,8 +366,8 @@
                     ? "Left college tonight: for later dates only"
                     : (c.eta_minutes != null && Number.isFinite(Number(c.eta_minutes)) ? `ETA ~${c.eta_minutes} min` : "Route verified");
                 const occ = c.capacity == null ? "" : ` · Occupancy: ${c.occupancy ?? 0}/${c.capacity}`;
-                const ownTag = c.is_own_bus ? ` <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#dcfce7;color:#166534;">My Bus</span>` : "";
-                const recTag = (!c.is_own_bus && c.is_recommended) ? ` <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#e0f2fe;color:#0369a1;">Recommended</span>` : "";
+                const ownTag = c.is_own_bus ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#dcfce7;color:#166534;">My Bus</span>` : "";
+                const recTag = (!c.is_own_bus && c.is_recommended) ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#e0f2fe;color:#0369a1;">Recommended</span>` : "";
                 const subline = c.route_name
                     ? `${escapeHtml(c.route_name)}${c.driver_name ? ` · ${escapeHtml(c.driver_name)}` : ""}`
                     : (c.driver_name ? escapeHtml(c.driver_name) : "Gender verified");
@@ -377,7 +377,7 @@
                         <div style="min-width:0;flex:1;">
                             <div style="font-weight:800;color:#0f172a;">Bus ${escapeHtml(c.bus_number)}${ownTag}${recTag}</div>
                             <div style="color:#475569;margin-top:2px;">${subline}</div>
-                            <div style="color:#64748b;font-size:11px;margin-top:2px;">${escapeHtml(eta)}${escapeHtml(occ)}</div>
+                            <div style="color:#64748b;font-size:12px;margin-top:2px;">${escapeHtml(eta)}${escapeHtml(occ)}</div>
                         </div>
                     </label>
                 `;
@@ -698,7 +698,7 @@
                     <div style="font-weight:600;color:#0f172a;margin-top:2px;">${stopLabel}${dateLabel ? ` • ${dateLabel}` : ""}</div>
                     ${moreLabel}
                 </div>
-                <button type="button" onclick="window.StopSelector && window.StopSelector.cancelActiveTempChange()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:11px;cursor:pointer;">
+                <button type="button" onclick="window.StopSelector && window.StopSelector.cancelActiveTempChange()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:12px;cursor:pointer;">
                     Cancel
                 </button>
             `;
@@ -827,7 +827,7 @@
                     eveningPreview.innerHTML = `
                         <div class="flex items-center justify-between w-full">
                             <span>${formatStopDisplay(state.perm.evening)}</span>
-                            <span class="text-[10px] font-bold text-brand bg-brand/10 px-2 py-0.5 rounded">Auto-filled</span>
+                            <span class="text-xs font-bold text-brand bg-brand/10 px-2 py-0.5 rounded">Auto-filled</span>
                         </div>
                     `;
                 } else {

@@ -257,20 +257,49 @@ function setEtaBanner(status, eta, isLive = false) {
 
     if (!statusElement || !etaElement) return;
 
-    statusElement.textContent = status;
-    etaElement.textContent = eta;
+    // Keep the big number short ("~7 mins") and move qualifiers such as
+    // "Updating location…" to the line underneath, so nothing wraps or truncates.
+    const parts = String(eta ?? "").split(" • ");
+    const main = parts.shift();
+    const detail = parts.length
+        ? parts.join(" • ")
+        : String(status ?? "").replace(/^Live\s*•\s*/, "");
 
-    etaElement.className = isLive ? "text-ok font-semibold ml-1 text-xs" : "text-ink-muted font-semibold ml-1 text-xs";
+    statusElement.textContent = status;
+    etaElement.textContent = main;
+    etaElement.setAttribute("aria-label", `Bus arrival: ${eta}. ${status}`);
+
+    const detailElement = document.getElementById("myStopEta");
+    if (detailElement) detailElement.textContent = detail;
+
+    const labelElement = document.getElementById("etaHeroLabel");
+    if (labelElement) {
+        labelElement.textContent = /offline/i.test(status) ? "Last seen" : "Estimated arrival";
+    }
+
+    etaElement.className = "tabular-nums truncate mt-0.5";
 
     // Indicator state is handled entirely in CSS (see .eta-pill in student.html):
     //   live     -> green dot with a pulsing ring
     //   updating -> amber dot, slow blink (waiting for a fresh GPS fix)
     //   idle     -> grey dot, no animation (trip ended / unavailable)
+    //   offline  -> red tint, driver's phone stopped sending
     if (pillElement) {
-        pillElement.dataset.state = isLive
+        const state = isLive
             ? "live"
             : (/updat|calculat/i.test(status) ? "updating" : "idle");
+        setEtaPillState(state);
     }
+}
+
+const ETA_PILL_LABELS = { live: "Live ETA", updating: "Updating", idle: "ETA", offline: "Bus offline" };
+
+function setEtaPillState(state) {
+    const pillElement = document.getElementById("etaLivePill");
+    if (!pillElement) return;
+    pillElement.dataset.state = state;
+    const label = pillElement.querySelector(".eta-pill-label");
+    if (label) label.textContent = ETA_PILL_LABELS[state] || "ETA";
 }
 
 // ========================================================================
@@ -285,6 +314,51 @@ function isFreshLocation(timestamp) {
 
     const age = Date.now() - locationTime;
     return age >= -5000 && age <= GPS_STALE_AFTER_MS;
+}
+
+// A trip that is still active but whose GPS has gone quiet for this long is
+// treated as ended. Below it we show "Bus offline • Last seen X min ago".
+const BUS_OFFLINE_MAX_MS = 30 * 60 * 1000;
+
+function locationAgeMs(timestamp) {
+    const t = Date.parse(timestamp);
+    return Number.isFinite(t) ? Date.now() - t : Infinity;
+}
+
+function setBusMarkerOffline(isOffline) {
+    const el = busMarker?.getElement?.();
+    if (el) el.classList.toggle("bus-offline", Boolean(isOffline));
+}
+
+// Show the last known position greyed out, with how long ago it was seen,
+// instead of hiding the bus or claiming the trip ended.
+function showBusOffline(location) {
+    const latitude = Number(location?.latitude);
+    const longitude = Number(location?.longitude);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        updateBusOnMap(location);
+        setBusMarkerOffline(true);
+        const distanceElement = document.getElementById("myStopDistance");
+        if (distanceElement && assignedStop && window.KambusEta) {
+            const road = window.KambusEta.routeDistance(
+                currentStudentRouteLatLngs,
+                { latitude, longitude },
+                { latitude: Number(assignedStop.latitude), longitude: Number(assignedStop.longitude) }
+            );
+            if (road) {
+                const m = road.metres;
+                distanceElement.textContent = `Last seen ${m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`} away`;
+            }
+        }
+    }
+    const seenAt = Date.parse(location?.timestamp);
+    const label = window.KambusEta
+        ? window.KambusEta.lastSeenLabel(seenAt)
+        : "Last seen a while ago";
+    // Big value reads "6 min ago" under a "Last seen" label.
+    setEtaBanner("Bus offline", `${label.replace(/^Last seen\s*/i, "") || label} • No signal from the driver's phone`);
+    setEtaPillState("offline");
+    updateMyStopLive(`Bus offline • ${label}`);
 }
 
 // ========================================================================
@@ -343,11 +417,24 @@ function updateEtaBanner(location) {
         assignedStop.longitude
     );
 
+    // Road distance along the drawn route (falls back to straight line x road factor).
+    const busPoint = { latitude: currentLatitude, longitude: currentLongitude };
+    const stopPoint = { latitude: Number(assignedStop.latitude), longitude: Number(assignedStop.longitude) };
+    const etaLib = window.KambusEta;
+    const road = etaLib ? etaLib.routeDistance(currentStudentRouteLatLngs, busPoint, stopPoint) : null;
+    const roadDistance = road ? road.metres : distance;
+    const stopsAhead = (etaLib && road?.onRoute)
+        ? etaLib.stopsBetween(currentStudentRouteLatLngs, busPoint, stopPoint, routeStops)
+        : 0;
+    const roadEta = speed => etaLib
+        ? etaLib.etaMinutes(roadDistance, speed, stopsAhead)
+        : Math.max(1, Math.ceil(roadDistance / (((speed || FALLBACK_SPEED_KMH) * 1000) / 60)));
+
     const distanceElement = document.getElementById("myStopDistance");
     if (distanceElement) {
         distanceElement.textContent = `Distance: ${
-            distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${Math.round(distance)} m`
-        }`;
+            roadDistance >= 1000 ? `${(roadDistance / 1000).toFixed(1)} km` : `${Math.round(roadDistance)} m`
+        } by road`;
     }
 
     // The stop name is shown beside the pill; repeating it here only truncated.
@@ -445,10 +532,11 @@ function updateEtaBanner(location) {
     }
 
     if (Number.isFinite(speedKmh) && speedKmh > 0) {
-        lastKnownSpeed = speedKmh;
+        // Smooth the speed so one slow GPS sample doesn't make the ETA jump.
+        lastKnownSpeed = etaLib ? etaLib.smoothSpeed(lastKnownSpeed, speedKmh) : speedKmh;
         stoppedSince = null;
 
-        const minutes = Math.max(1, Math.ceil(distance / ((speedKmh * 1000) / 60)));
+        const minutes = roadEta(lastKnownSpeed);
         lastMovingEtaMinutes = minutes;
         lastEtaMinutes = minutes;
 
@@ -464,7 +552,7 @@ function updateEtaBanner(location) {
 
         let baseEta = Number.isFinite(lastMovingEtaMinutes) ? lastMovingEtaMinutes : null;
         if (baseEta === null) {
-            baseEta = Math.max(1, Math.ceil(distance / ((FALLBACK_SPEED_KMH * 1000) / 60)));
+            baseEta = roadEta(null);
             lastMovingEtaMinutes = baseEta;
         }
 
@@ -477,7 +565,7 @@ function updateEtaBanner(location) {
         return;
     }
 
-    const fallbackMinutes = Math.max(1, Math.ceil(distance / ((FALLBACK_SPEED_KMH * 1000) / 60)));
+    const fallbackMinutes = roadEta(null);
     lastEtaMinutes = fallbackMinutes;
 
     setEtaBanner(destinationLabel, `~${fallbackMinutes} mins • Speed unavailable`, true);
@@ -855,13 +943,13 @@ function updateStopMarker() {
     const badgeLabel = isTemp ? "Temporary Stop" : "Your Stop";
     const popupHtml = `
         <div style="min-width:130px;font-family:inherit;">
-          <span style="font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+          <span style="font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
                        background:${badgeColor};color:#fff;padding:2px 8px;border-radius:99px;display:inline-block;margin-bottom:5px;">
             ${badgeLabel}
           </span>
           <div style="font-size:13px;font-weight:800;color:#0f172a;line-height:1.3;">${escapeHtml(assignedStop.name)}</div>
           ${isTemp && assignedStop.temporary_start_date
-              ? `<div style="font-size:11px;font-weight:700;color:#0284c7;margin-top:3px;">${escapeHtml(assignedStop.temporary_start_date)} → ${escapeHtml(assignedStop.temporary_end_date)}</div>`
+              ? `<div style="font-size:12px;font-weight:700;color:#0284c7;margin-top:3px;">${escapeHtml(assignedStop.temporary_start_date)} → ${escapeHtml(assignedStop.temporary_end_date)}</div>`
               : ""}
         </div>`;
 
@@ -1016,14 +1104,26 @@ async function fetchBusLocation() {
         // The backend sets is_active / active_trip / trip_status on the
         // /buses/{id}/location endpoint. If the trip has ended, remove the
         // marker immediately and do not pass stale coords to updateBusOnMap.
-        if (
+        const tripExplicitlyEnded =
             data.is_active === false ||
             data.active_trip === false ||
-            data.trip_status === "inactive" ||
-            data.latitude === null ||
-            data.latitude === undefined ||
-            !isFreshLocation(data.timestamp)
-        ) {
+            data.trip_status === "inactive";
+        const hasCoords = data.latitude !== null && data.latitude !== undefined;
+        const ageMs = locationAgeMs(data.timestamp);
+
+        if (!tripExplicitlyEnded && hasCoords && !isFreshLocation(data.timestamp) && ageMs <= BUS_OFFLINE_MAX_MS) {
+            // Trip still running but the driver's phone stopped sending.
+            showBusOffline({
+                latitude: Number(data.latitude),
+                longitude: Number(data.longitude),
+                speed: null,
+                timestamp: data.timestamp,
+                bus_id: assignedBusId
+            });
+            return;
+        }
+
+        if (tripExplicitlyEnded || !hasCoords || !isFreshLocation(data.timestamp)) {
             busTripActive = false;
             removeBusMarker();
             setEtaBanner("Trip ended", "Bus is not travelling");
@@ -1061,7 +1161,12 @@ async function fetchBusLocation() {
         }
 
         busData = locationData;
+        // Lives inside temporary-stop.js; it used to be called as a bare global and
+        // threw a ReferenceError, so every 5-second location poll failed before
+        // moving the bus or updating the ETA.
+        if (typeof window.updateTemporaryMapHeading === "function") window.updateTemporaryMapHeading();
         updateBusOnMap(locationData);
+        setBusMarkerOffline(false);
         updateEtaBanner(locationData);
     } catch (error) {
         if (version !== studentAssignmentVersion) return;
@@ -1218,7 +1323,7 @@ function applyStopDataFromPayload(stopData) {
         const myStopTag = document.querySelector("#myStopCard p.tracking-wider");
         if (myStopTag) {
             myStopTag.textContent = "MY STOP";
-            myStopTag.className = "text-[9px] font-bold tracking-wider text-brand uppercase";
+            myStopTag.className = "text-xs font-bold tracking-wider text-brand uppercase";
         }
         setMyStopState(
             stopData.home_stop_name ? `Select stop (home: ${stopData.home_stop_name})` : "Stop selection needed",
@@ -1248,10 +1353,10 @@ function applyStopDataFromPayload(stopData) {
     if (myStopTag) {
         if (isTemp) {
             myStopTag.textContent = "TEMPORARY STOP";
-            myStopTag.className = "text-[9px] font-bold tracking-wider text-brand uppercase";
+            myStopTag.className = "text-xs font-bold tracking-wider text-brand uppercase";
         } else {
             myStopTag.textContent = "MY STOP";
-            myStopTag.className = "text-[9px] font-bold tracking-wider text-brand uppercase";
+            myStopTag.className = "text-xs font-bold tracking-wider text-brand uppercase";
         }
     }
 
@@ -1436,7 +1541,10 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
             if (isFreshLocation(initialLocation.timestamp)) {
                 busData = initialLocation;
                 updateBusOnMap(initialLocation);
+                setBusMarkerOffline(false);
                 updateEtaBanner(initialLocation);
+            } else if (locationAgeMs(initialLocation.timestamp) <= BUS_OFFLINE_MAX_MS) {
+                showBusOffline(initialLocation);
             } else {
                 removeBusMarker();
                 setEtaBanner("Trip ended", "Bus is not travelling");
@@ -1494,29 +1602,9 @@ function setMyStopState(name, route, bus, driver, showRetry = false) {
     }
 }
 
-// The large ETA line already shows the minutes; this line adds what it
-// does not: the clock time of arrival, or a plain status.
-function describeMyStopLive(eta, now = new Date()) {
-    const text = String(eta || "");
-    const minutes = text.match(/^~(\d+) mins?$/);
-    if (minutes) {
-        const arrival = new Date(now.getTime() + Number(minutes[1]) * 60000);
-        return `Arrives ≈ ${arrival.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-    }
-    if (/updating/i.test(text)) return "Updating location…";
-    if (/calculating/i.test(text)) return "Waiting for bus GPS";
-    if (text === "Passed") return "Bus has left your stop";
-    if (text === "Arriving") return "Be at your stop now";
-    if (/^Waiting/.test(text) || text === "Resuming soon") return "Bus is waiting at your stop";
-    return text;
-}
-
-function updateMyStopLive(eta) {
-    const element = document.getElementById("myStopEta");
-    if (element) {
-        element.textContent = describeMyStopLive(eta);
-    }
-}
+// The hero's detail line is now written by setEtaBanner, which always runs
+// alongside this; kept as a no-op so existing callers don't need changing.
+function updateMyStopLive(_eta) {}
 
 async function loadMyStop(showLoading = true, forceRefresh = false) {
     const version = studentAssignmentVersion;
@@ -3209,15 +3297,15 @@ function renderDriverPollsList() {
         const timeRowHtml = formattedTime ? `
             <div style="padding: 6px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px; flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
-                <span style="font-size: 11px; font-weight: 800; color: #0f172a;">${safeTime}</span>
+                <span style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
+                <span style="font-size: 12px; font-weight: 800; color: #0f172a;">${safeTime}</span>
             </div>
         ` : '';
 
         // With no description the server sends the reason code as complaint_text.
         const descriptionRepeatsReason = rawDescription && String(rawDescription).trim() === String(rawReason).trim();
         const descHtml = (rawDescription && rawDescription.trim() && !descriptionRepeatsReason && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
-            ? `<p style="margin: 4px 0 0; font-size: 11px; font-weight: 500; color: #92400e; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
+            ? `<p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: #92400e; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
             : '';
 
         return `
@@ -3226,17 +3314,17 @@ function renderDriverPollsList() {
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
                     <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
-                        <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">Driver</p>
+                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Driver</p>
                         <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeDriverName}</p>
                     </div>
                     <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
-                        <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">Bus</p>
+                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Bus</p>
                         <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeBusNumber}</p>
                     </div>
                 </div>
 
                 <div style="border-radius: 10px; border: 1.5px solid #fde68a; background: #fffbeb; padding: 8px 12px;">
-                    <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #92400e; text-transform: uppercase;">Reported Issue</p>
+                    <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #92400e; text-transform: uppercase;">Reported Issue</p>
                     <p style="margin: 0; font-size: 12px; font-weight: 800; color: #78350f;">${safeDisplayText}</p>
                     ${descHtml}
                 </div>
@@ -4334,7 +4422,7 @@ function applyStudentFeatureGating() {
             btnWait.classList.add("plan-gated-feature");
             if (!btnWait.querySelector(".plan-gate-badge")) {
                 const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
+                badge.className = "plan-gate-badge text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
                 badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
                 btnWait.appendChild(badge);
             }
@@ -4350,7 +4438,7 @@ function applyStudentFeatureGating() {
             btnTemp.classList.add("plan-gated-feature");
             if (!btnTemp.querySelector(".plan-gate-badge")) {
                 const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
+                badge.className = "plan-gate-badge text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
                 badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
                 btnTemp.appendChild(badge);
             }
@@ -4366,7 +4454,7 @@ function applyStudentFeatureGating() {
             btnMsg.classList.add("plan-gated-feature");
             if (!btnMsg.querySelector(".plan-gate-badge")) {
                 const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded ml-auto mr-1 inline-flex items-center gap-0.5";
+                badge.className = "plan-gate-badge text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded ml-auto mr-1 inline-flex items-center gap-0.5";
                 badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Premium`;
                 const arrow = btnMsg.querySelector(".drawer-item-arrow");
                 if (arrow) {
@@ -4551,7 +4639,7 @@ async function loadAdminMessageHistory() {
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
                     </div>
                     <p class="font-semibold text-slate-600">No previous messages</p>
-                    <p class="text-[11px] text-slate-400">Type a query below to message the transport desk directly.</p>
+                    <p class="text-xs text-slate-400">Type a query below to message the transport desk directly.</p>
                 </div>
             `;
             return;
@@ -4567,7 +4655,7 @@ async function loadAdminMessageHistory() {
                     <!-- Student message bubble -->
                     <div class="flex flex-col items-end">
                         <div class="bg-[#17333f] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
-                            <div class="flex items-center justify-between gap-2 text-[10px] text-teal-300">
+                            <div class="flex items-center justify-between gap-2 text-xs text-teal-300">
                                 <span class="font-bold uppercase tracking-wider">${isBus ? 'Bus Query' : 'General'}</span>
                                 <span>${escapeHtml(timeStr)}</span>
                             </div>
@@ -4579,7 +4667,7 @@ async function loadAdminMessageHistory() {
                     ${m.reply ? `
                         <div class="flex flex-col items-start pl-1">
                             <div class="bg-teal-50 border border-teal-200/80 text-teal-950 p-3 rounded-2xl rounded-tl-none max-w-[85%] shadow-sm space-y-1">
-                                <div class="flex items-center gap-1.5 text-[10px] text-teal-700 font-bold">
+                                <div class="flex items-center gap-1.5 text-xs text-teal-700 font-bold">
                                     <span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
                                     <span>${escapeHtml(m.admin_name || 'Transport Admin')}</span>
                                     ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${escapeHtml(replyTimeStr)}</span>` : ''}
@@ -4588,7 +4676,7 @@ async function loadAdminMessageHistory() {
                             </div>
                         </div>
                     ` : `
-                        <div class="flex items-center justify-end pr-2 text-[10px] text-slate-400 gap-1">
+                        <div class="flex items-center justify-end pr-2 text-xs text-slate-400 gap-1">
                             <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
                             <span>Waiting for admin response...</span>
                         </div>
@@ -5131,24 +5219,24 @@ window.loadPermanentStopStatus = async function() {
                 stopDisplay = parts.join(" | ");
             }
             if (data.selected_latitude && data.selected_longitude) {
-                stopDisplay += ` <span class="text-[11px] text-slate-500 font-mono">(📍 ${Number(data.selected_latitude).toFixed(4)}, ${Number(data.selected_longitude).toFixed(4)})</span>`;
+                stopDisplay += ` <span class="text-xs text-slate-500 font-mono">(📍 ${Number(data.selected_latitude).toFixed(4)}, ${Number(data.selected_longitude).toFixed(4)})</span>`;
             }
 
             if (data.status === "pending_admin_approval" || data.is_pending) {
                 statusCard.className = "p-3.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 mb-3 text-xs";
                 statusCard.innerHTML = `
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-amber-200 text-amber-900">
+                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-xs uppercase bg-amber-200 text-amber-900">
                             Pending Admin Approval
                         </span>
-                        <span class="text-[11px] text-amber-700 font-semibold">Submitted ${escapeHtml(data.effective_date || '')}</span>
+                        <span class="text-xs text-amber-700 font-semibold">Submitted ${escapeHtml(data.effective_date || '')}</span>
                     </div>
                     <p class="mt-1">
                         Requested Stop: ${stopDisplay}
                         ${data.target_bus_number ? ` on <strong>Bus ${escapeHtml(data.target_bus_number)}</strong>` : ''}
                     </p>
-                    ${data.reason ? `<p class="mt-1 text-[11px] text-amber-800">Reason: "${escapeHtml(data.reason)}"</p>` : ''}
-                    <p class="mt-1.5 text-[11px] text-amber-700 italic">An administrator is reviewing your request. Your regular stop remains active until approved.</p>
+                    ${data.reason ? `<p class="mt-1 text-xs text-amber-800">Reason: "${escapeHtml(data.reason)}"</p>` : ''}
+                    <p class="mt-1.5 text-xs text-amber-700 italic">An administrator is reviewing your request. Your regular stop remains active until approved.</p>
                 `;
                 if (submitBtn) {
                     submitBtn.disabled = true;
@@ -5158,10 +5246,10 @@ window.loadPermanentStopStatus = async function() {
                 statusCard.className = "p-3.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 mb-3 text-xs";
                 statusCard.innerHTML = `
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-emerald-200 text-emerald-900">
+                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-xs uppercase bg-emerald-200 text-emerald-900">
                             Approved
                         </span>
-                        <span class="text-[11px] text-emerald-700 font-semibold">${escapeHtml(data.effective_date || '')}</span>
+                        <span class="text-xs text-emerald-700 font-semibold">${escapeHtml(data.effective_date || '')}</span>
                     </div>
                     <p class="mt-1">
                         Your permanent stop was updated to ${stopDisplay}.
@@ -5175,13 +5263,13 @@ window.loadPermanentStopStatus = async function() {
                 statusCard.className = "p-3.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-900 mb-3 text-xs";
                 statusCard.innerHTML = `
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-rose-200 text-rose-900">
+                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-xs uppercase bg-rose-200 text-rose-900">
                             Request Rejected
                         </span>
                     </div>
                     <p class="mt-1">Your previous permanent stop change request was rejected.</p>
-                    ${data.admin_notes ? `<p class="mt-1 text-[11px] font-semibold text-rose-800">Reason: ${escapeHtml(data.admin_notes)}</p>` : ''}
-                    <p class="mt-1.5 text-[11px] text-rose-700">You may submit a new request below if needed.</p>
+                    ${data.admin_notes ? `<p class="mt-1 text-xs font-semibold text-rose-800">Reason: ${escapeHtml(data.admin_notes)}</p>` : ''}
+                    <p class="mt-1.5 text-xs text-rose-700">You may submit a new request below if needed.</p>
                 `;
                 if (submitBtn) {
                     submitBtn.disabled = false;
@@ -5773,19 +5861,9 @@ window.submitPermanentStopChange = async function(event) {
 };
 
 // ========================================================================
-// CAMPUS PARTNER PROMO (ZORDR)
+// CAMPUS PARTNER PROMO SLOT
 // ========================================================================
-
-// Placeholder URL: MUST be replaced with official Zordr app / download link before shipping
-const ZORDR_PROMO_URL = "https://zordr.com";
-
-function openZordrPromo() {
-    try {
-        window.open(ZORDR_PROMO_URL, "_blank");
-    } catch (e) {
-        window.location.href = ZORDR_PROMO_URL;
-    }
-}
-window.openZordrPromo = openZordrPromo;
+// The drawer keeps an empty, hidden #campusPartnerPromoSlot. To bring a promo
+// back, fill the slot's markup in student.html (or here) and remove "hidden".
 
 
