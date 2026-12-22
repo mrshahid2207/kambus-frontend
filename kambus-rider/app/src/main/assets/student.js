@@ -2589,7 +2589,7 @@ function initNotificationWebSocket() {
     }
 
     try {
-        notificationSocket = new WebSocket(window.KambusAuth.notificationSocketUrl(WS_BASE, token));
+        notificationSocket = window.KambusAuth.openNotificationSocket(WS_BASE, token);
 
         notificationSocket.onopen = () => {
             if (wsReconnectTimer) {
