@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>KAMBUS - Student Live Tracking</title>
     <meta name="theme-color" content="#173541">
     <meta name="description" content="KAMBUS, live bus tracking for KITSW.">
@@ -11,6 +11,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest">
     <link rel="stylesheet" href="kambus.css">
+    <link rel="stylesheet" href="kambus-utilities.css">
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
     <style>
         /* ========================================================
@@ -238,7 +239,7 @@
             margin: 8px 10px 6px 10px !important;
         }
         #etaValue {
-            font-size: 1.15rem !important;
+            font-size: 1.6rem !important;
             font-weight: 800 !important;
             color: #ffffff !important;
             line-height: 1.2 !important;
@@ -247,7 +248,7 @@
         }
         @media (min-width: 640px) {
             #etaValue {
-                font-size: 1.35rem !important;
+                font-size: 1.85rem !important;
             }
         }
 
@@ -385,6 +386,37 @@
         #btnNotTravelling:hover:not(:disabled) {
             background: #f1f5f9 !important;
         }
+        #btnNotTravelling.is-skipped {
+            background: #fef2f2 !important;
+            border-color: #fecaca !important;
+            color: #b91c1c !important;
+        }
+        #btnNotTravelling.is-skipped:hover:not(:disabled) {
+            background: #fee2e2 !important;
+        }
+        #missedBusStatus {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            margin: 0;
+            padding: 6px 10px;
+            border: 1.5px solid #86efac;
+            border-radius: 14px;
+            background: #ecfdf5;
+            color: #14532d;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.25;
+            text-align: center;
+        }
+        #missedBusStatus.hidden,
+        #actionGrid > .hidden { display: none !important; }
+        #btnWaitRequest:disabled {
+            background: #f8fafc !important;
+            border-color: #e2e8f0 !important;
+            color: #64748b !important;
+        }
 
         #btnMissedBus {
             background: #fff1f2 !important;
@@ -460,7 +492,7 @@
             transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
         }
         .eta-pill-label {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 800;
             letter-spacing: 0.04em;
             text-transform: uppercase;
@@ -507,6 +539,29 @@
             color: #cbd5e1;
             background: rgba(148, 163, 184, 0.16);
             border-color: rgba(148, 163, 184, 0.35);
+        }
+        .eta-pill[data-state="offline"] {
+            --dot: #94a3b8;
+            color: #fecaca;
+            background: rgba(239, 68, 68, 0.18);
+            border-color: rgba(248, 113, 113, 0.45);
+        }
+        /* The "Student" badge crowds the bell on phones; the route line matters more. */
+        @media (max-width: 420px) {
+            #headerStudentBadge { display: none !important; }
+        }
+        /* Visually hidden but still read by screen readers */
+        .sr-only {
+            position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+            overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+        }
+        .line-clamp-2 {
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        /* Bus marker when the driver's phone has stopped sending location */
+        .bus-offline {
+            filter: grayscale(1);
+            opacity: 0.55;
         }
         @keyframes etaPing {
             0%   { transform: scale(1);   opacity: 0.7; }
@@ -730,7 +785,7 @@
             background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent-ink);
             text-align: left;
         }
-        .kx-callout-label { margin: 0; font-size: 11px; font-weight: 700; opacity: 0.8; }
+        .kx-callout-label { margin: 0; font-size: 12px; font-weight: 700; opacity: 0.8; }
         .kx-callout-text { margin: 2px 0 0; font-size: 13px; font-weight: 700; line-height: 1.35; }
         .kx-info {
             display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -753,7 +808,7 @@
         .kx-notice--danger { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
         .kx-notice--warn   { background: #fffbeb; border-color: #fde68a; color: #92400e; }
         .kx-status-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 800; }
-        .kx-status-dates { font-size: 11px; font-weight: 700; opacity: 0.85; white-space: nowrap; }
+        .kx-status-dates { font-size: 12px; font-weight: 700; opacity: 0.85; white-space: nowrap; }
         .kx-status-name { margin-top: 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
         /* Wait tiles */
@@ -770,7 +825,7 @@
         .kx-wait-tile:active:not(:disabled) { transform: scale(0.96); border-color: var(--accent); }
         .kx-wait-tile:disabled { opacity: 0.5; cursor: not-allowed; }
         .kx-wait-num { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
-        .kx-wait-unit { font-size: 11px; font-weight: 700; opacity: 0.85; }
+        .kx-wait-unit { font-size: 12px; font-weight: 700; opacity: 0.85; }
 
         /* Form controls */
         .kx-stack { display: flex; flex-direction: column; gap: 8px; }
@@ -815,7 +870,7 @@
         .kx-map > #tempStopPickerMap,
         .kx-map > #permStopPickerMap { width: 100%; height: 100%; }
         .kx-direction-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .kx-direction-summary > div { padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 11px; color: #475569; }
+        .kx-direction-summary > div { padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 12px; color: #475569; }
         .kx-direction-summary strong { display: block; color: #173541; font-size: 12px; margin-bottom: 2px; }
         .kx-seg {
             display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
@@ -833,7 +888,7 @@
         .kx-details summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: #475569; user-select: none; }
         .kx-coords { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
         .kx-pickup { padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); }
-        .kx-pickup-label { font-size: 11px; font-weight: 700; color: var(--accent-ink); opacity: 0.85; }
+        .kx-pickup-label { font-size: 12px; font-weight: 700; color: var(--accent-ink); opacity: 0.85; }
         .kx-pickup-address { margin-top: 2px; font-size: 13px; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .kx-bus-option {
             display: flex; align-items: flex-start; gap: 10px;
@@ -844,7 +899,7 @@
         .kx-bus-option input { flex: 0 0 auto; margin-top: 3px; accent-color: var(--accent-deep); }
         .kx-bus-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
         .kx-bus-title { font-size: 13px; font-weight: 800; color: #0f172a; }
-        .kx-tag { margin-left: 6px; font-size: 11px; font-weight: 700; }
+        .kx-tag { margin-left: 6px; font-size: 12px; font-weight: 700; }
         .kx-tag--ok { color: #059669; }
         .kx-tag--brand { color: #0369a1; }
         .kx-muted { color: #64748b; }
@@ -1484,7 +1539,7 @@
             background: rgba(79, 179, 169, 0.16);
             border: 1px solid rgba(79, 179, 169, 0.35);
             color: #4fb3a9;
-            font-size: 11.5px;
+            font-size: 12px;
             font-weight: 700;
             max-width: 100%;
             box-sizing: border-box;
@@ -1702,7 +1757,7 @@
         }
         .student-modal-sub {
             margin: 2px 0 0;
-            font-size: 11.5px;
+            font-size: 12px;
             font-weight: 500;
             color: #64748b;
             line-height: 1.35;
@@ -1764,7 +1819,7 @@
             justify-content: space-between;
         }
         .student-info-card-title {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.06em;
@@ -1772,7 +1827,7 @@
         }
         .student-info-badge {
             font-family: 'IBM Plex Mono', monospace;
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 700;
             background: #e2e8f0;
             color: var(--navy, #173541);
@@ -1786,7 +1841,7 @@
             padding-top: 2px;
         }
         .student-info-label {
-            font-size: 10.5px;
+            font-size: 12px;
             font-weight: 600;
             color: #64748b;
         }
@@ -1805,13 +1860,13 @@
             gap: 5px;
         }
         .student-form-label {
-            font-size: 11.5px;
+            font-size: 12px;
             font-weight: 700;
             color: #334155;
             margin: 0;
         }
         .student-form-label .helper {
-            font-size: 10.5px;
+            font-size: 12px;
             font-weight: 500;
             color: #64748b;
         }
@@ -1861,7 +1916,7 @@
             gap: 10px;
         }
         .student-note-card {
-            font-size: 11px;
+            font-size: 12px;
             line-height: 1.45;
             color: #78350f;
             background: #fefce8;
@@ -1949,7 +2004,6 @@
     </style>
 </head>
 <body class="bg-bg text-navy min-h-screen flex flex-col font-sans">
-    <p id="missedBusStatus" role="status" class="hidden" style="position:fixed;top:calc(var(--safe-top, 40px) + 8px);left:12px;right:12px;z-index:3000;padding:12px;background:#ecfdf5;color:#14532d;border:1px solid #86efac;border-radius:6px;font-size:12px;box-shadow:0 2px 8px #0002;"></p>
 <!-- TOP HEADER (Edge-to-Edge with Safe-Area Descent) -->
 <header id="studentAppHeader">
     <!-- Left: Hamburger Button + Logo & Title -->
@@ -1967,7 +2021,7 @@
         <div class="min-w-0 flex flex-col justify-center flex-1">
             <div class="flex items-center gap-1.5 leading-none shrink-0">
                 <span class="text-[15px] font-black tracking-tight text-slate-900 leading-none shrink-0">KAMBUS</span>
-                <span id="headerStudentBadge" class="inline-flex items-center shrink-0 whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-300/80 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full uppercase tracking-wider leading-none shadow-2xs">
+                <span id="headerStudentBadge" class="inline-flex items-center shrink-0 whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-300/80 text-xs font-extrabold px-1.5 py-0.5 rounded-full uppercase tracking-wider leading-none shadow-2xs">
                     Student
                 </span>
             </div>
@@ -2024,10 +2078,10 @@
                     <span id="etaDot" class="eta-dot" aria-hidden="true"></span>
                     <span class="eta-pill-label">Live ETA</span>
                 </div>
-                <span id="etaStatus" class="text-[11px] font-bold bg-white/15 px-2 py-0.5 rounded-full text-sky-200 truncate">Approaching</span>
+                <span id="etaStatus" class="sr-only">Approaching</span>
             </div>
 
-            <button id="viewStopOnMap" type="button" aria-label="Show my stop on the map" class="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 text-sky-100 text-[11px] font-bold flex items-center gap-1.5 shadow-xs transition-all shrink-0">
+            <button id="viewStopOnMap" type="button" aria-label="Show my stop on the map" class="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 text-sky-100 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all shrink-0">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
                 <span>Show on Map</span>
             </button>
@@ -2036,21 +2090,21 @@
         <!-- Row 2: ETA & Stop Info Card -->
         <div class="bg-white/10 rounded-xl p-2.5 border border-white/12 flex items-center justify-between gap-3">
             <div class="min-w-0 flex-1">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-200/80 block leading-tight">Estimated Arrival</span>
-                <div id="etaValue" class="tabular-nums truncate mt-0.5">-- min</div>
-                <div id="myStopEta" class="text-[11px] text-emerald-300 font-semibold truncate mt-0.5 leading-tight">ETA: calculating...</div>
+                <span id="etaHeroLabel" class="text-xs font-extrabold uppercase tracking-wider text-sky-200/80 block leading-tight">Estimated arrival</span>
+                <div id="etaValue" class="tabular-nums truncate mt-0.5" aria-live="polite">-- min</div>
+                <div id="myStopEta" class="text-xs text-emerald-300 font-semibold mt-0.5 leading-tight line-clamp-2">Calculating…</div>
             </div>
 
             <div class="w-px h-9 bg-white/15 shrink-0"></div>
 
             <div class="text-right min-w-0 flex-1">
-                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-200/80 flex items-center justify-end gap-1 leading-tight">
-                        <svg class="w-3 h-3 text-sky-200" aria-hidden="true"><use href="icons.svg#icon-map-pin"/></svg> Pickup Stop
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-sky-200/80 flex items-center justify-end gap-1 leading-tight">
+                        <svg class="w-3 h-3 text-sky-200" aria-hidden="true"><use href="icons.svg#icon-map-pin"/></svg> <span id="myStopLabel">Pickup Stop</span>
                     </span>
                 <div id="myStopName" class="text-xs sm:text-sm font-bold text-white truncate mt-0.5 leading-tight"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></div>
-                <div id="myStopDistance" class="text-[11px] font-semibold text-sky-200 truncate mt-0.5 leading-tight">Distance: calculating...</div>
+                <div id="myStopDistance" class="text-xs font-semibold text-sky-200 truncate mt-0.5 leading-tight">Distance: calculating...</div>
                 <div id="myStopRetryRow" class="hidden mt-1 text-right">
-                    <button id="retryMyStop" type="button" class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[10px]">Retry</button>
+                    <button id="retryMyStop" type="button" class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-xs">Retry</button>
                 </div>
             </div>
         </div>
@@ -2089,7 +2143,7 @@
             </div>
             <div class="min-w-0">
                 <h2 id="driverName" class="text-xs sm:text-sm font-extrabold text-slate-900 truncate leading-tight">Driver unavailable</h2>
-                <p id="driverDetails" class="text-[11px] text-slate-500 font-medium truncate leading-tight mt-0.5"><span class="k-skel inline-block w-28 h-3">Loading assignment...</span></p>
+                <p id="driverDetails" class="text-xs text-slate-500 font-medium truncate leading-tight mt-0.5"><span class="k-skel inline-block w-28 h-3">Loading assignment...</span></p>
             </div>
 
             <button id="driverComplaintButton" type="button" onclick="openDriverComplaintModal()" aria-label="Report a problem with the driver" title="Report driver" class="p-1.5 rounded-lg hover:bg-slate-200/60 transition-colors">
@@ -2124,6 +2178,7 @@
             <svg class="w-4 h-4 shrink-0 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
             <span class="truncate">Missed Bus</span>
         </button>
+        <p id="missedBusStatus" role="status" class="hidden"></p>
 
         <!-- 4. Temporary Stop: Sky Blue (Single text span to avoid student.js dual-line bug!) -->
         <button id="btnTemporaryStop" type="button" onclick="openTemporaryStopModal()" class="action-btn">
@@ -2161,6 +2216,29 @@
                 <span>Find My Alt Bus</span>
             </button>
             <button type="button" onclick="closeMissedBusModal()" class="kx-btn kx-btn--quiet">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- REPLACEMENT BUS CHANGE MODAL (move pickup on the same bus, or switch bus in one step) -->
+<div id="altBusChangeModal" class="kambus-modal-backdrop hidden">
+    <div class="kx-sheet kx-sheet--rose">
+        <div class="kx-head">
+            <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.33-6-11a6 6 0 1 1 12 0c0 5.67-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></svg></div>
+            <div class="kx-head-text">
+                <h3 class="kx-title">Change stop or bus</h3>
+                <p id="altBusChangeSub" class="kx-sub">Your replacement bus stays booked until a change is confirmed</p>
+            </div>
+            <button type="button" onclick="closeAltBusChangeModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+
+        <div class="kx-body">
+            <label for="altBusChangeStop" class="kx-info-label">New stop</label>
+            <select id="altBusChangeStop" onchange="checkAltBusChange()" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
+                <option value="">Loading stops…</option>
+            </select>
+            <div id="altBusChangeOptions" role="status" class="kx-note">Choose a stop to see which buses can take you there.</div>
+            <button type="button" onclick="closeAltBusChangeModal()" class="kx-btn kx-btn--quiet">Close</button>
         </div>
     </div>
 </div>
@@ -2204,7 +2282,7 @@
 </div>
 
 <!-- DIGITAL PASS MODAL -->
-<div id="passModal" class="kambus-modal-backdrop hidden">
+<div id="passModal" class="kambus-modal-backdrop hidden" aria-label="Bus pass">
     <div class="kambus-modal-window text-center space-y-4 border-2 border-emerald-300">
         <button type="button" onclick="togglePassModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold hover:bg-slate-200 flex items-center justify-center transition-colors" aria-label="Close pass">
             <svg class="w-4 h-4 text-slate-600" aria-hidden="true"><use href="icons.svg#icon-xmark"/></svg>
@@ -2256,14 +2334,14 @@
                     </span>
                     <div class="flex-1 min-w-0">
                         <div class="text-xs font-bold" id="notTravellingActiveTitle" style="color: #881337;">Currently marked as not travelling</div>
-                        <div class="text-[11px] mt-0.5" id="notTravellingActiveDates" style="color: #be123c;">--</div>
+                        <div class="text-xs mt-0.5" id="notTravellingActiveDates" style="color: #be123c;">--</div>
                     </div>
                 </div>
                 <button type="button" id="btnResumeTravelling" onclick="confirmResumeTravelling()" class="mt-3 w-full py-2.5 px-3 font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-md" style="background-color: #059669; color: #ffffff; border: 1px solid #047857; border-radius: 10px; padding: 10px 12px; min-height: 40px;">
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
                     <span>Resume Travelling (Cancel Skip)</span>
                 </button>
-                <p id="notTravellingRevokeLimitHint" class="hidden text-[11px] font-medium text-center mt-2" style="color: #b45309;">
+                <p id="notTravellingRevokeLimitHint" class="hidden text-xs font-medium text-center mt-2" style="color: #b45309;">
                     ⚠️ Weekly revoke limit reached (1 chance per week). Resets on Monday.
                 </p>
             </div>
@@ -2294,7 +2372,7 @@
                     </div>
                 </div>
 
-                <div class="text-[11px] text-slate-500 mb-3" id="notTravellingSummaryHint">
+                <div class="text-xs text-slate-500 mb-3" id="notTravellingSummaryHint">
                     Auto-reverts on the day after end date.
                 </div>
 
@@ -2322,7 +2400,7 @@
                 </div>
                 <div>
                     <h3 id="stopSelectorTitle" style="margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; line-height: 1.2;">Stop Change</h3>
-                    <p id="stopSelectorSubtitle" style="margin: 2px 0 0; font-size: 11px; font-weight: 500; color: #64748b; line-height: 1.2;">Choose temporary or permanent change</p>
+                    <p id="stopSelectorSubtitle" style="margin: 2px 0 0; font-size: 12px; font-weight: 500; color: #64748b; line-height: 1.2;">Choose temporary or permanent change</p>
                 </div>
             </div>
             <button type="button" onclick="window.StopSelector && window.StopSelector.close()" class="kx-close" aria-label="Close" style="background: #f1f5f9; border-radius: 8px; width: 32px; height: 32px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #64748b;">
@@ -2370,8 +2448,8 @@
                     <!-- Morning Pick Card -->
                     <div id="stopSelectorTempMorningCard" style="padding: 12px; border: 1.5px solid #0284c7; background: #f0f9ff; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
                         <div style="display: flex; align-items: center; justify-content: space-between;">
-                            <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Morning Pickup Stop</span>
-                            <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('temp', 'morning')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
+                            <span style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Morning Pickup Stop</span>
+                            <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('temp', 'morning')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                                 <span>Full Map</span>
                             </button>
@@ -2396,8 +2474,8 @@
                     <!-- Evening Pick Card -->
                     <div id="stopSelectorTempEveningCard" class="hidden" style="padding: 12px; border: 1.5px solid #0284c7; background: #f0f9ff; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
                         <div style="display: flex; align-items: center; justify-content: space-between;">
-                            <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Evening Drop Stop</span>
-                            <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('temp', 'evening')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
+                            <span style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Evening Drop Stop</span>
+                            <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('temp', 'evening')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                                 <span>Full Map</span>
                             </button>
@@ -2420,11 +2498,11 @@
                 <!-- Date Range -->
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                     <div>
-                        <label for="stopSelectorTempStartDate" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">Start Date</label>
+                        <label for="stopSelectorTempStartDate" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Start Date</label>
                         <input id="stopSelectorTempStartDate" type="date" onchange="window.StopSelector.state.temp.startDate = this.value; window.StopSelector.updateSubmitState();" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
                     </div>
                     <div>
-                        <label for="stopSelectorTempEndDate" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">End Date</label>
+                        <label for="stopSelectorTempEndDate" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">End Date</label>
                         <input id="stopSelectorTempEndDate" type="date" onchange="window.StopSelector.state.temp.endDate = this.value; window.StopSelector.updateSubmitState();" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
                     </div>
                 </div>
@@ -2432,6 +2510,7 @@
 
             <!-- ========== PERMANENT SECTION ========== -->
             <div id="stopSelectorPermSection" class="hidden" style="display: flex; flex-direction: column; gap: 16px;">
+                <div id="stopSelectorPermStatusBanner" class="hidden"></div>
                 <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 14px; font-size: 12px; color: #92400e; line-height: 1.4;">
                     <strong>Mandatory stops:</strong> Both morning pickup and evening drop stops are required.
                 </div>
@@ -2439,8 +2518,8 @@
                 <!-- Morning Card (Mandatory) -->
                 <div style="padding: 12px; border: 1.5px solid #0284c7; background: #f0f9ff; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; align-items: center; justify-content: space-between;">
-                        <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Morning Pickup Stop *</span>
-                        <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('perm', 'morning')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
+                        <span style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #0369a1;">Morning Pickup Stop *</span>
+                        <button type="button" onclick="window.StopSelector && window.StopSelector.openFullscreenMap('perm', 'morning')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #bae6fd; padding: 4px 8px; border-radius: 8px; cursor: pointer;">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                             <span>Full Map</span>
                         </button>
@@ -2457,7 +2536,7 @@
                 <label for="stopSelectorPermDiffDropToggle" style="display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; cursor: pointer;">
                     <div>
                         <span style="font-size: 13px; font-weight: 700; color: #1e293b; display: block;">Different Drop?</span>
-                        <span style="font-size: 11px; color: #64748b;">Unlock to select a different evening drop-off</span>
+                        <span style="font-size: 12px; color: #64748b;">Unlock to select a different evening drop-off</span>
                     </div>
                     <span class="kx-switch">
                         <input id="stopSelectorPermDiffDropToggle" type="checkbox" class="kx-switch-input" onchange="window.StopSelector && window.StopSelector.onPermDiffDropChanged(this.checked)">
@@ -2468,8 +2547,8 @@
                 <!-- Evening Card (Mandatory; Auto-filled unless toggle ON) -->
                 <div id="stopSelectorPermEveningCard" style="padding: 12px; border: 1.5px solid #cbd5e1; background: #f8fafc; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; align-items: center; justify-content: space-between;">
-                        <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">Evening Drop Stop *</span>
-                        <button id="stopSelectorPermEveningMapBtn" type="button" disabled onclick="window.StopSelector && window.StopSelector.openFullscreenMap('perm', 'evening')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 8px;">
+                        <span style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">Evening Drop Stop *</span>
+                        <button id="stopSelectorPermEveningMapBtn" type="button" disabled onclick="window.StopSelector && window.StopSelector.openFullscreenMap('perm', 'evening')" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 8px;">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                             <span>Full Map</span>
                         </button>
@@ -2491,11 +2570,11 @@
                 <!-- Effective Date & Reason -->
                 <div style="display: grid; grid-template-columns: 1fr; gap: 10px;">
                     <div>
-                        <label for="stopSelectorPermEffectiveDate" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">Effective Date *</label>
+                        <label for="stopSelectorPermEffectiveDate" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Effective Date *</label>
                         <input id="stopSelectorPermEffectiveDate" type="date" onchange="window.StopSelector.state.perm.effectiveDate = this.value; window.StopSelector.updateSubmitState();" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
                     </div>
                     <div>
-                        <label for="stopSelectorPermReason" style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">Reason (Optional)</label>
+                        <label for="stopSelectorPermReason" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Reason (Optional)</label>
                         <input id="stopSelectorPermReason" type="text" placeholder="e.g. Relocated residence" oninput="window.StopSelector.state.perm.reason = this.value;" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
                     </div>
                 </div>
@@ -2522,12 +2601,12 @@
     <!-- Map Header -->
     <div class="stop-map-header">
         <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-            <button type="button" onclick="window.StopSelector && window.StopSelector.closeFullscreenMap()" style="background: rgba(255,255,255,0.15); border: none; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #ffffff; cursor: pointer; flex-shrink: 0;">
+            <button type="button" aria-label="Close full screen map" onclick="window.StopSelector && window.StopSelector.closeFullscreenMap()" style="background: rgba(255,255,255,0.15); border: none; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #ffffff; cursor: pointer; flex-shrink: 0;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width: 18px; height: 18px;"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <div style="min-width: 0;">
                 <h4 id="stopSelectorMapTitle" style="margin: 0; font-size: 15px; font-weight: 800; color: #ffffff; line-height: 1.2;">Select Stop</h4>
-                <p id="stopSelectorMapSubtitle" style="margin: 2px 0 0; font-size: 11px; font-weight: 500; color: #94a3b8; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Tap a registered stop or drop pin</p>
+                <p id="stopSelectorMapSubtitle" style="margin: 2px 0 0; font-size: 12px; font-weight: 500; color: #94a3b8; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Tap a registered stop or drop pin</p>
             </div>
         </div>
         <button type="button" onclick="window.StopSelector && window.StopSelector.closeFullscreenMap()" style="background: none; border: none; color: #94a3b8; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; margin-left: 8px;">
@@ -2547,7 +2626,7 @@
                 </div>
                 <div style="min-width: 0; flex: 1;">
                     <div id="stopSelectorMapSelectedName" style="font-size: 14px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">No location selected</div>
-                    <div id="stopSelectorMapSelectedCoords" style="font-size: 11px; font-weight: 500; color: #64748b;">Tap a registered stop pin or drop a marker</div>
+                    <div id="stopSelectorMapSelectedCoords" style="font-size: 12px; font-weight: 500; color: #64748b;">Tap a registered stop pin or drop a marker</div>
                 </div>
             </div>
             <button id="stopSelectorMapConfirmBtn" type="button" disabled onclick="window.StopSelector && window.StopSelector.confirmFullscreenMapSelection()" style="width: 100%; min-height: 42px; border: none; background: #0284c7; border-radius: 10px; font-weight: 800; font-size: 14px; color: #ffffff; cursor: pointer;">
@@ -2569,7 +2648,7 @@
             </div>
             <div style="min-width:0;flex:1;">
                 <p style="margin:0;font-size:15px;font-weight:800;color:#ffffff;line-height:1.2;">Driver Complaint Poll</p>
-                <p style="margin:3px 0 0;font-size:11px;font-weight:500;color:rgba(255,255,255,0.8);line-height:1.3;">A fellow student reported an issue</p>
+                <p style="margin:3px 0 0;font-size:12px;font-weight:500;color:rgba(255,255,255,0.8);line-height:1.3;">A fellow student reported an issue</p>
             </div>
             <button type="button" onclick="closeDriverComplaintAlert()"
                 style="flex:0 0 auto;width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,0.15);border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff;transition:background .15s ease;"
@@ -2584,21 +2663,21 @@
             <!-- Incident Time row -->
             <div id="complaintIncidentTimeRow" style="padding:8px 12px;border-radius:12px;background:#f8fafc;border:1.5px solid #e2e8f0;display:flex;align-items:center;gap:6px;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;">Incident Time:</span>
+                <span style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;">Incident Time:</span>
                 <span id="complaintIncidentTime" style="font-size:12px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</span>
             </div>
 
             <!-- Driver / Bus row -->
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <div style="padding:10px 12px;border-radius:12px;background:#f8fafc;border:1.5px solid #e2e8f0;">
-                    <p style="margin:0 0 2px;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:4px;">
+                    <p style="margin:0 0 2px;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:4px;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                         Driver
                     </p>
                     <p id="complaintDriverName" style="margin:0;font-size:13px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</p>
                 </div>
                 <div style="padding:10px 12px;border-radius:12px;background:#f8fafc;border:1.5px solid #e2e8f0;">
-                    <p style="margin:0 0 2px;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:4px;">
+                    <p style="margin:0 0 2px;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:4px;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;" aria-hidden="true"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
                         Bus
                     </p>
@@ -2608,9 +2687,9 @@
 
             <!-- Reported issue badge -->
             <div style="border-radius:12px;border:1.5px solid #fde68a;background:#fffbeb;padding:10px 14px;">
-                <p style="margin:0 0 4px;font-size:10px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:.05em;">Reported Issue</p>
+                <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:.05em;">Reported Issue</p>
                 <p id="complaintReason" style="margin:0;font-size:13px;font-weight:800;color:#78350f;line-height:1.35;">--</p>
-                <p id="complaintDetails" class="hidden" style="margin:6px 0 0;font-size:11px;font-weight:500;color:#92400e;line-height:1.4;"></p>
+                <p id="complaintDetails" class="hidden" style="margin:6px 0 0;font-size:12px;font-weight:500;color:#92400e;line-height:1.4;"></p>
             </div>
 
             <!-- Question -->
@@ -2635,7 +2714,7 @@
             <!-- More pending polls indicator -->
             <div id="complaintMorePollsIndicator" class="hidden" style="text-align:center;padding-top:2px;">
                 <button type="button" onclick="closeDriverComplaintAlert(); openDriverPollsModal();"
-                    style="background:none;border:none;padding:4px 8px;font-size:11px;font-weight:800;color:#b45309;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
+                    style="background:none;border:none;padding:4px 8px;font-size:12px;font-weight:800;color:#b45309;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
                     <span id="complaintMorePollsText">+1 more — check Driver Polls</span>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
                 </button>
@@ -2832,7 +2911,7 @@
                 <div class="drawer-item-icon">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                 </div>
-                <span class="drawer-item-label">Request to Admin</span>
+                <span class="drawer-item-label">Message admin</span>
                 <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
@@ -2842,41 +2921,13 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                 </div>
                 <span class="drawer-item-label">Driver Polls</span>
-                <span id="drawerDriverPollsBadge" class="hidden" style="background:#be123c;color:#ffffff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:10px;line-height:1.2;">0</span>
+                <span id="drawerDriverPollsBadge" class="hidden" style="background:#be123c;color:#ffffff;font-size:12px;font-weight:800;padding:2px 7px;border-radius:10px;line-height:1.2;">0</span>
                 <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
-            <!-- Campus Partner / Zordr Banner -->
-            <div class="mt-auto pt-3">
-                <a id="zordrPromoBanner"
-                   href="https://zordr.com"
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   onclick="openZordrPromo(); return false;"
-                   class="kx-card kx-card-interactive block p-3 border border-amber-200/90 bg-amber-50/60 hover:bg-amber-50 transition"
-                   style="text-decoration: none;"
-                   aria-label="Zordr - Campus food ordering, skip the canteen line">
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                        <span class="inline-flex items-center text-[10px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300/80">
-                            KITSW Startup
-                        </span>
-                        <span class="text-[11px] font-bold text-amber-800 flex items-center gap-0.5">
-                            Open <svg class="w-3 h-3 text-amber-800" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                        </span>
-                    </div>
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 font-black text-sm shadow-xs">
-                            Z
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <strong class="text-xs font-black text-slate-900 block leading-tight">Zordr</strong>
-                            <p class="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
-                                Campus food ordering — skip the canteen line
-                            </p>
-                        </div>
-                    </div>
-                </a>
-            </div>
+            <!-- Campus partner promo slot (empty + hidden). Put a promo's markup inside
+                 #campusPartnerPromoSlot and remove the "hidden" class to show it again. -->
+            <div id="campusPartnerPromoSlot" class="mt-auto pt-3 hidden" aria-hidden="true"></div>
         </nav>
 
         <!-- Drawer Footer & Logout -->
@@ -3021,7 +3072,7 @@
             <!-- New Message Composer -->
             <div class="kx-stack mt-3 pt-3 border-t border-slate-100">
                 <div class="flex items-center gap-2">
-                    <label for="adminMessageCategory" class="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0">Topic:</label>
+                    <label for="adminMessageCategory" class="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0">Topic:</label>
                     <select id="adminMessageCategory" class="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 bg-white focus:border-brand focus:outline-none">
                         <option value="general">General Query</option>
                         <option value="bus-related">Bus & Route</option>
@@ -3045,6 +3096,9 @@
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/leaflet/leaflet-rotate.js"></script>
 <script src="vendor/qrcode.min.js"></script>
+<script src="kambus-auth.js"></script>
+<script src="eta-engine.js"></script>
+<script src="a11y.js"></script>
 <script src="kambus-ui.js"></script>
 <script src="notification-center.js"></script>
 <script src="temporary-stop.js"></script>
@@ -3132,21 +3186,100 @@
             return;
         }
 
-        const etaText = document.getElementById("etaValue")?.textContent?.trim() || "";
-        // A live fallback estimate is rendered as, for example,
-        // "~4 mins • Speed unavailable".  That is still a usable ETA; only
-        // the explicit no-ETA states should hide the wait controls.
-        const etaIsUnavailable = /^(eta(?: temporarily)? unavailable|bus is not travelling)$/i.test(etaText);
-        if (etaIsUnavailable) {
-            if (eligibilityText) eligibilityText.textContent = "Live ETA is currently unavailable.";
-            if (waitOptions) waitOptions.classList.add("hidden");
+        // Ask the server: it applies exactly the rules the request itself is
+        // checked against (ETA window, budget, cooldown, weekly limit, ...),
+        // so the app never offers a wait the server will refuse.
+        if (waitOptions) waitOptions.classList.add("hidden");
+        const eligibility = await fetchWaitEligibility();
+        if (modal.classList.contains("hidden") || waitRequestActiveId !== null) return;
+        if (!eligibility) {
+            if (eligibilityText) eligibilityText.textContent = "Unable to check the bus right now. Please try again.";
+            return;
+        }
+        if (!eligibility.eligible) {
+            if (eligibilityText) eligibilityText.textContent = eligibility.reason || "A wait request isn't possible right now.";
             return;
         }
 
+        const maxMinutes = Math.max(1, Math.min(4, Number(eligibility.max_minutes) || 4));
+        document.querySelectorAll("#waitOptions button").forEach((button, index) => {
+            const allowed = index + 1 <= maxMinutes;
+            button.disabled = !allowed;
+            button.classList.toggle("opacity-50", !allowed);
+            button.classList.toggle("cursor-not-allowed", !allowed);
+        });
         if (eligibilityText) {
-            eligibilityText.textContent = "Bus is approaching your stop. Choose 1-4 minutes.";
+            const eta = Number(eligibility.eta_minutes);
+            const where = eligibility.stop_name ? ` from ${eligibility.stop_name}` : "";
+            const choice = maxMinutes === 1 ? "The bus can wait 1 minute." : `Choose 1-${maxMinutes} minutes.`;
+            eligibilityText.textContent = Number.isFinite(eta)
+                ? `Bus is about ${eta} min${eta === 1 ? "" : "s"} away${where}. ${choice}`
+                : choice;
+        }
+        if (waitOptions) waitOptions.classList.remove("hidden");
+    }
+
+    async function fetchWaitEligibility() {
+        const token = getToken();
+        if (!token) return null;
+        try {
+            const response = await fetch(`${API_BASE}/student/wait-request/eligibility`, {
+                method: "GET",
+                headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` }
+            });
+            if (!response.ok) return null;
+            return await response.json();
+        } catch (error) {
+            return null;
         }
     }
+
+    // Why a request ended as "rejected" (backend close_reason) -> what to tell the student.
+    const WAIT_CLOSE_MESSAGES = {
+        driver_skipped: { title: "Wait request skipped", message: "The driver skipped your wait request." },
+        driver_rejected: { title: "Wait request declined", message: "The driver could not accept your wait request." },
+        missed_stop: { title: "Bus already passed", message: "The bus passed your stop before the request could be accepted." },
+        bus_passed: { title: "Bus already passed", message: "The bus passed your stop before the wait could start." },
+        budget_exhausted: { title: "Wait unavailable", message: "The bus can't wait any longer on this trip." },
+        trip_ended: { title: "Trip ended", message: "The trip ended before the wait could happen." },
+        student_cancelled: { title: "Wait request cancelled", message: "Your wait request was cancelled." }
+    };
+
+    function waitCloseMessage(data) {
+        return WAIT_CLOSE_MESSAGES[data && data.close_reason] ||
+            { title: "Wait request ended", message: "Your wait request is no longer active." };
+    }
+
+    // Re-attach to a request that is still live after an app restart.
+    let waitRestoreCheckedKey = null;
+    async function restoreActiveWaitRequest(tripKey) {
+        if (waitRequestActiveId !== null) return;
+        if (tripKey && tripKey === waitRestoreCheckedKey) return;
+        if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("wait_request")) return;
+        const token = getToken();
+        if (!token) return;
+        try {
+            const response = await fetch(`${API_BASE}/student/wait-request/status`, {
+                method: "GET",
+                headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` }
+            });
+            // 404 = no request at all: nothing to restore for this trip.
+            if (response.status === 404) waitRestoreCheckedKey = tripKey || null;
+            if (!response.ok) return;
+            waitRestoreCheckedKey = tripKey || null;
+            const data = await response.json();
+            if (waitRequestActiveId !== null) return;
+            if (!["pending", "accepted", "waiting"].includes(data.status)) return;
+            waitRequestActiveId = Number(data.request_id);
+            waitRequestLastStatus = data.status;
+            showWaitRequestBanner(data);
+            updateWaitRequestStateUI(data.status, data);
+            startWaitRequestStatusPolling();
+        } catch (error) {}
+    }
+    window.restoreActiveWaitRequest = restoreActiveWaitRequest;
+    window.isStudentWaitActive = () => waitRequestActiveId !== null;
+    window.showActiveWaitButton = () => showWaitRequestBanner();
 
     function closeWaitModal() {
         const modal = document.getElementById("waitModal");
@@ -3271,7 +3404,8 @@
                 stopWaitRequestStatusPolling();
                 updateWaitRequestStateUI("rejected", data);
                 if (waitRequestLastStatus !== "rejected") {
-                    KambusNotify.notify({ type: "warn", title: "Wait request skipped", message: "The driver skipped your wait request." });
+                    const closed = waitCloseMessage(data);
+                    KambusNotify.notify({ type: "warn", title: closed.title, message: closed.message });
                 }
                 waitRequestLastStatus = "rejected";
                 waitRequestActiveId = null;
@@ -3417,8 +3551,9 @@
             cancelBtn?.classList.add("hidden");
             boardedBtn?.classList.remove("hidden");
         } else if (status === "rejected") {
-            title.textContent = "Wait skipped";
-            message.textContent = "The driver skipped this wait request.";
+            const closed = waitCloseMessage(data);
+            title.textContent = closed.title;
+            message.textContent = closed.message;
             cancelBtn?.classList.add("hidden");
             boardedBtn?.classList.add("hidden");
         } else if (status === "completed") {
@@ -3451,7 +3586,12 @@
         if (!available || (typeof studentTravellingToday !== "undefined" && !studentTravellingToday)) {
             button.disabled = true;
             button.className = "action-btn opacity-50 cursor-not-allowed";
-            button.innerHTML = `<svg class="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>Unavailable</span>`;
+            // Keep the #waitIcon / #waitBtnText hooks so updateWaitRequestButton()
+            // can relabel the button after the student resumes travelling.
+            button.innerHTML = `
+            <span id="waitIcon" class="shrink-0 flex items-center"><svg class="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+            <span id="waitBtnText">Unavailable</span>
+        `;
             return;
         }
         button.disabled = false;
@@ -3791,30 +3931,67 @@
         if (event.target === logoutModal && typeof closeLogoutConfirmModal === "function") closeLogoutConfirmModal();
     });
 
+    // Closes the topmost open layer and returns true, or returns false when
+    // nothing is open. Used by Escape and by the Android back button, which
+    // otherwise only knew an older list of modals and closed the app while
+    // Stop Change, Driver Polls or the notifications were open.
+    function studentLayerOpen(id) {
+        const el = document.getElementById(id);
+        return Boolean(el && !el.classList.contains("hidden") && !el.hidden);
+    }
+
+    window.kambusHandleBack = function () {
+        const sheetBackdrop = document.getElementById("kambusSheetBackdrop");
+        if (sheetBackdrop && !sheetBackdrop.classList.contains("hidden")) {
+            // Answer an open confirm/prompt as "cancel" so its promise settles.
+            const answer = document.getElementById("kambusConfirmCancel") ||
+                document.getElementById("kambusPromptCancel") ||
+                document.getElementById("kambusAlertOk");
+            if (answer) answer.click();
+            else if (window.KambusUI && typeof window.KambusUI.closeSheet === "function") window.KambusUI.closeSheet();
+            return true;
+        }
+
+        const notificationPanel = document.getElementById("kambusNotificationPanel");
+        if (notificationPanel && !notificationPanel.hidden) {
+            document.getElementById("kambusNotifClose")?.click();
+            return true;
+        }
+
+        const layers = [
+            ["stopSelectorFullscreenMap", () => window.StopSelector?.closeFullscreenMap()],
+            ["stopSelectorModal", () => window.StopSelector?.close()],
+            ["logoutConfirmModal", () => closeLogoutConfirmModal()],
+            ["driverPollsModal", () => closeDriverPollsModal()],
+            ["driverComplaintModal", () => closeDriverComplaintModal()],
+            ["messageAdminModal", () => closeMessageAdminModal()],
+            ["studentProfileModal", () => closeStudentProfileModal()],
+            ["permanentStopModal", () => closePermanentStopModal()],
+            ["temporaryStopModal", () => closeTemporaryStopModal()],
+            ["altBusChangeModal", () => closeAltBusChangeModal()],
+            ["missedBusModal", () => closeMissedBusModal()],
+            ["waitModal", () => closeWaitModal()],
+            ["notTravellingModal", () => closeNotTravellingModal()],
+            ["passModal", () => togglePassModal()],
+            ["studentMenuDrawer", () => closeStudentMenuDrawer()],
+        ];
+        for (const [id, close] of layers) {
+            if (!studentLayerOpen(id)) continue;
+            try {
+                close();
+            } catch (error) {
+                console.warn(`[WARN] Closing ${id} failed:`, error);
+            }
+            // Whatever the close function did, never leave the layer up.
+            document.getElementById(id)?.classList.add("hidden");
+            return true;
+        }
+        return false;
+    };
+
     document.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
-        closeWaitModal();
-        closeNotTravellingModal();
-        const passModal = document.getElementById("passModal");
-        if (passModal && !passModal.classList.contains("hidden")) togglePassModal();
-        const complaintModal = document.getElementById("driverComplaintModal");
-        if (complaintModal && !complaintModal.classList.contains("hidden")) closeDriverComplaintModal();
-        const pollsModal = document.getElementById("driverPollsModal");
-        if (pollsModal && !pollsModal.classList.contains("hidden") && typeof closeDriverPollsModal === "function") closeDriverPollsModal();
-        const messageModal = document.getElementById("messageAdminModal");
-        if (messageModal && !messageModal.classList.contains("hidden") && typeof closeMessageAdminModal === "function") closeMessageAdminModal();
-        const profileModal = document.getElementById("studentProfileModal");
-        if (profileModal && !profileModal.classList.contains("hidden") && typeof closeStudentProfileModal === "function") closeStudentProfileModal();
-        const stopSelectorModal = document.getElementById("stopSelectorModal");
-        if (stopSelectorModal && !stopSelectorModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.close();
-        const mapModal = document.getElementById("stopSelectorFullscreenMap");
-        if (mapModal && !mapModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.closeFullscreenMap();
-        const permModal = document.getElementById("permanentStopModal");
-        if (permModal && !permModal.classList.contains("hidden") && typeof closePermanentStopModal === "function") closePermanentStopModal();
-        const menuDrawer = document.getElementById("studentMenuDrawer");
-        if (menuDrawer && !menuDrawer.classList.contains("hidden") && typeof closeStudentMenuDrawer === "function") closeStudentMenuDrawer();
-        const logoutModal = document.getElementById("logoutConfirmModal");
-        if (logoutModal && !logoutModal.classList.contains("hidden") && typeof closeLogoutConfirmModal === "function") closeLogoutConfirmModal();
+        window.kambusHandleBack();
     });
 </script>
 </body>

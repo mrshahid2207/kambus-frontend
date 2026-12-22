@@ -14,6 +14,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,600;1,6..72,600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="kambus.css">
+    <link rel="stylesheet" href="kambus-utilities.css">
+    <script src="kambus-auth.js"></script>
     <script src="kambus-ui.js"></script>
     <style>
         :root {
@@ -883,6 +885,32 @@
     </div>
 </div>
 
+<!-- Student Email Verification Modal -->
+<div id="verifyModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" style="background: rgba(20, 40, 58, 0.65); backdrop-filter: blur(2px);" role="dialog" aria-modal="true" aria-labelledby="verifyTitle">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 shadow-xl max-h-[90vh] overflow-y-auto" style="border-radius: 20px;">
+        <div class="flex items-center justify-between mb-2">
+            <h3 id="verifyTitle" class="text-lg font-bold text-navy" style="font-size: 18px; color: #1F3345;">Verify your email</h3>
+            <button type="button" onclick="closeVerifyModal()" aria-label="Close verification" class="w-10 h-10 flex items-center justify-center text-ink-muted hover:text-navy text-2xl font-bold rounded-lg transition-colors cursor-pointer" style="border: 0; background: transparent; font-size: 26px; color: #73808C;">&times;</button>
+        </div>
+        <p id="verifyIntro" style="font-size: 14px; color: #3E4C58; margin: 0 0 12px;">Enter the 6-digit code we emailed you. The code is valid for 10 minutes.</p>
+        <form id="verifyForm" onsubmit="handleVerifyOtp(event)" class="space-y-3.5 text-sm">
+            <div>
+                <label for="verifyEmail" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Email</label>
+                <input type="email" id="verifyEmail" required autocomplete="email" placeholder="The email you registered with" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+            </div>
+            <div style="margin-top: 12px;">
+                <label for="verifyCode" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Verification code</label>
+                <input type="text" id="verifyCode" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+            </div>
+            <div id="verifyMsg" class="hidden text-xs p-2.5 rounded-xl" role="status" style="font-size: 13px; padding: 10px; border-radius: 10px; margin-top: 12px;"></div>
+            <div class="pt-3 flex gap-3" style="display: flex; gap: 12px; margin-top: 18px;">
+                <button type="button" id="btnResendOtp" onclick="handleResendOtp()" class="flex-1 min-h-[48px] bg-slate-100 hover:bg-slate-200 text-navy font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; background: #FAF9F5; color: #1F3345; font-weight: 600;">Send new code</button>
+                <button type="submit" id="btnVerifySubmit" class="flex-1 min-h-[48px] bg-navy hover:bg-navy/90 text-white font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: #17333f; color: #ffffff; font-weight: 600;">Verify</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Language Selection Bottom Sheet -->
 <div id="languageSheetBackdrop" class="sheet-backdrop hidden" onclick="handleLanguageBackdropClick(event)" role="dialog" aria-modal="true" aria-labelledby="langSheetTitle">
     <div id="languageSheetPanel" class="sheet-panel" onclick="event.stopPropagation()">
@@ -1437,6 +1465,9 @@
                 if (response.status === 403) {
                     errorTitle = "Verification Required";
                     errorMsg = data.detail || "Your account is not verified yet. Please contact your transport administrator.";
+                    if (isEmailNotVerifiedError(data.detail)) {
+                        openVerifyModal(identifier.includes("@") ? identifier : getPendingVerifyEmail(), "Your email is not verified yet. Enter the code we emailed you, or tap \u201cSend new code\u201d.");
+                    }
                 } else if (response.status === 429) {
                     errorTitle = "Too Many Attempts";
                     errorMsg = data.detail || "Account temporarily locked. Please try again later.";
@@ -1452,7 +1483,7 @@
                 throw new Error("Authentication response was incomplete.");
             }
 
-            localStorage.setItem("kambus_token", data.access_token);
+            window.KambusAuth.setToken(data.access_token);
             localStorage.setItem("kambus_role", data.role);
             localStorage.setItem("kambus_user_id", data.user_id);
             const studentCache = data.student ? { ...data.student, _cache_version: 2, _cached_at: Date.now() } : null;
@@ -1560,18 +1591,27 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name, roll_number: rollNumber, gender, email, phone, password })
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Registration failed");
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                if (res.status === 502) {
+                    // The account was created but the email did not go out: let the student ask for a new code.
+                    setPendingVerifyEmail(email);
+                    closeSignupModal();
+                    openVerifyModal(email, "Your account was created but we could not send the verification email. Tap \u201cSend new code\u201d to try again.");
+                    return;
+                }
+                throw new Error(readableDetail(data.detail) || "Registration failed");
+            }
 
             msg.className = "text-xs p-2 rounded-lg bg-emerald-50 text-emerald-700 block";
             msg.style.display = "block";
             msg.style.background = "#e4f2eb";
             msg.style.color = "#256b4c";
-            msg.textContent = data.message || "Registration submitted! Check email for OTP.";
-            setTimeout(() => {
-                closeSignupModal();
-                notifyUser("ok", "Account Created", "Please verify your account to sign in.");
-            }, 1500);
+            const registeredEmail = data.email || email;
+            setPendingVerifyEmail(registeredEmail);
+            closeSignupModal();
+            openVerifyModal(registeredEmail, `We sent a 6-digit code to ${registeredEmail}. Enter it below to finish registering. The code is valid for 10 minutes.`);
+            notifyUser("ok", "Check your email", "Enter the verification code to finish registering.");
         } catch (err) {
             msg.className = "text-xs p-2 rounded-lg bg-rose-50 text-rose-700 block";
             msg.style.display = "block";
@@ -1581,6 +1621,170 @@
         } finally {
             btn.disabled = false;
             btn.textContent = "Register";
+        }
+    }
+    // ----- Email verification after student signup -----
+    const PENDING_VERIFY_EMAIL_KEY = "kambus_pending_verify_email";
+
+    function readableDetail(detail) {
+        if (!detail) return "";
+        if (typeof detail === "string") return detail;
+        if (Array.isArray(detail)) {
+            return detail.map(d => (d && (d.msg || d.message)) || String(d)).join(" ");
+        }
+        return detail.message || "";
+    }
+
+    function isEmailNotVerifiedError(detail) {
+        return /verif/i.test(readableDetail(detail)) && /email|otp/i.test(readableDetail(detail));
+    }
+
+    function getPendingVerifyEmail() {
+        try { return localStorage.getItem(PENDING_VERIFY_EMAIL_KEY) || ""; } catch (e) { return ""; }
+    }
+
+    function setPendingVerifyEmail(email) {
+        try {
+            if (email) localStorage.setItem(PENDING_VERIFY_EMAIL_KEY, email);
+            else localStorage.removeItem(PENDING_VERIFY_EMAIL_KEY);
+        } catch (e) {}
+    }
+
+    function setVerifyMessage(kind, text) {
+        const msg = document.getElementById("verifyMsg");
+        if (!msg) return;
+        if (!text) {
+            msg.classList.add("hidden");
+            msg.style.display = "none";
+            msg.textContent = "";
+            return;
+        }
+        msg.classList.remove("hidden");
+        msg.style.display = "block";
+        msg.style.background = kind === "ok" ? "#e4f2eb" : "#fff1f1";
+        msg.style.color = kind === "ok" ? "#256b4c" : "#992f2f";
+        msg.textContent = text;
+    }
+
+    function openVerifyModal(email, introText) {
+        const modal = document.getElementById("verifyModal");
+        if (!modal) return;
+        const emailInput = document.getElementById("verifyEmail");
+        const codeInput = document.getElementById("verifyCode");
+        const intro = document.getElementById("verifyIntro");
+        if (emailInput && email) emailInput.value = email;
+        if (codeInput) codeInput.value = "";
+        if (intro && introText) intro.textContent = introText;
+        setVerifyMessage(null, "");
+        modal.classList.remove("hidden");
+        setTimeout(() => {
+            const target = emailInput && !emailInput.value ? emailInput : codeInput;
+            if (target) target.focus();
+        }, 50);
+    }
+
+    function closeVerifyModal() {
+        document.getElementById("verifyModal")?.classList.add("hidden");
+        setVerifyMessage(null, "");
+    }
+
+    async function handleVerifyOtp(e) {
+        if (e) e.preventDefault();
+        const btn = document.getElementById("btnVerifySubmit");
+        const email = (document.getElementById("verifyEmail").value || "").trim().toLowerCase();
+        const otpCode = (document.getElementById("verifyCode").value || "").replace(/\D/g, "");
+        if (!email || !email.includes("@")) {
+            setVerifyMessage("error", "Enter the email you registered with.");
+            return;
+        }
+        if (otpCode.length !== 6) {
+            setVerifyMessage("error", "Enter the 6-digit code from the email.");
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "Verifying...";
+        setVerifyMessage(null, "");
+        try {
+            const res = await fetch(`${API_BASE}/auth/student/verify-otp`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, otp_code: otpCode })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(readableDetail(data.detail) || (res.status >= 500
+                    ? "The server is not responding. Please try again in a moment."
+                    : "Could not verify the code. Please try again."));
+            }
+            setPendingVerifyEmail("");
+
+            if (!data.access_token) {
+                // Verified, but no session came back: sign in normally.
+                closeVerifyModal();
+                notifyUser("ok", "Email Verified", "Your account is ready. Please sign in.");
+                return;
+            }
+
+            window.KambusAuth.setToken(data.access_token);
+            localStorage.setItem("kambus_role", data.role || "student");
+            localStorage.setItem("kambus_user_id", data.user_id);
+            // A dashboard cached for an earlier account must not be shown to this one.
+            localStorage.removeItem("kambus_student_dashboard");
+            if (window.AndroidSession && typeof window.AndroidSession.saveSession === "function") {
+                try {
+                    window.AndroidSession.saveSession(
+                        data.access_token,
+                        data.role || "student",
+                        String(data.user_id || ""),
+                        JSON.stringify({ student: null })
+                    );
+                } catch (err) {
+                    console.error("Failed to persist session to native secure storage:", err);
+                }
+            }
+
+            setVerifyMessage("ok", "Email verified. Signing you in...");
+            notifyUser("ok", "Email Verified", "Welcome to KAMBUS.");
+            setTimeout(() => { window.location.href = "student.html"; }, 400);
+        } catch (err) {
+            const offline = err && err.name === "TypeError";
+            setVerifyMessage("error", offline ? "Please check your internet connection and try again." : err.message);
+            btn.disabled = false;
+            btn.textContent = "Verify";
+        }
+    }
+
+    async function handleResendOtp() {
+        const btn = document.getElementById("btnResendOtp");
+        const email = (document.getElementById("verifyEmail").value || "").trim().toLowerCase();
+        if (!email || !email.includes("@")) {
+            setVerifyMessage("error", "Enter the email you registered with, then tap \u201cSend new code\u201d.");
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = "Sending...";
+        try {
+            const res = await fetch(`${API_BASE}/auth/student/resend-otp`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(readableDetail(data.detail) || "Could not send a new code. Please try again.");
+            }
+            setPendingVerifyEmail(email);
+            setVerifyMessage("ok", data.message || "A new code has been sent to your email.");
+        } catch (err) {
+            const offline = err && err.name === "TypeError";
+            setVerifyMessage("error", offline ? "Please check your internet connection and try again." : err.message);
+        } finally {
+            // Brief cool-down; the server also limits resends to one every 45 seconds.
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.textContent = "Send new code";
+            }, 3000);
         }
     }
 </script>

@@ -39,6 +39,8 @@
                 endDate: "",
                 candidateBusId: null,
                 activeChange: null,
+                savedKey: null, // the booking just saved, not re-checked
+                preview: null, // B7: server dry-run of the booking { key, loading, ok, detail, warning, warningCode, notice }
                 routeCheck: { loading: false, checked: false, onRoute: true, message: "", candidates: [], blocked: false, version: 0 }
             },
 
@@ -78,7 +80,7 @@
             if (options.getToken) return options.getToken();
             if (typeof window !== "undefined" && typeof window.getToken === "function") return window.getToken();
             try {
-                return (typeof localStorage !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("kambus_token") : null);
+                return (typeof window !== "undefined" && window.KambusAuth) ? window.KambusAuth.getToken() : null;
             } catch (e) {
                 return null;
             }
@@ -138,34 +140,34 @@
         function isTempValid() {
             const t = state.temp;
             const hasDirection = t.morningEnabled || t.eveningEnabled;
-            if (!hasDirection) return { valid: false, reason: "Turn on at least one direction (morning, evening, or both)." };
+            if (!hasDirection) return { valid: false, hint: true, reason: "Turn on at least one direction (morning, evening, or both)." };
 
             if (t.morningEnabled && !isLocationValid(t.morning)) {
-                return { valid: false, reason: "Please select a morning pickup stop." };
+                return { valid: false, hint: true, reason: "Please select a morning pickup stop." };
             }
             if (t.morningEnabled && t.morning && t.morning.noBus) {
                 return { valid: false, reason: t.morning.routeError || "No bus travels through this location." };
             }
             if (t.eveningEnabled && !isLocationValid(t.evening)) {
-                return { valid: false, reason: "Please select an evening drop-off stop." };
+                return { valid: false, hint: true, reason: "Please select an evening drop-off stop." };
             }
             if (t.eveningEnabled && t.evening && t.evening.noBus) {
                 return { valid: false, reason: t.evening.routeError || "No bus travels through this location." };
             }
             if (!t.startDate || !t.endDate) {
-                return { valid: false, reason: "Please choose start and end dates." };
+                return { valid: false, hint: true, reason: "Please choose start and end dates." };
             }
             if (t.startDate > t.endDate) {
                 return { valid: false, reason: "End date must be on or after start date." };
             }
             if (t.routeCheck && t.routeCheck.loading) {
-                return { valid: false, reason: "Checking bus routes..." };
+                return { valid: false, hint: true, reason: "Checking bus routes..." };
             }
             if (t.routeCheck && t.routeCheck.blocked) {
                 return { valid: false, reason: t.routeCheck.message || "No bus passes through the selected stop." };
             }
             if (t.routeCheck && !t.routeCheck.onRoute && Array.isArray(t.routeCheck.candidates) && t.routeCheck.candidates.length > 0 && !t.candidateBusId) {
-                return { valid: false, reason: "Please select a bus from the list above." };
+                return { valid: false, hint: true, reason: "Please select a bus from the list above." };
             }
             return { valid: true };
         }
@@ -211,30 +213,36 @@
 
         function isPermValid() {
             const p = state.perm;
+            const existing = p.pendingRequest;
+            if (existing && existing.can_cancel) {
+                return { valid: false, reason: existing.status === "approved_scheduled"
+                    ? "Your approved change hasn't started yet. Cancel it above to request a different stop."
+                    : "You already have a request waiting for approval. Cancel it above to send a new one." };
+            }
             // Both morning and evening are mandatory in permanent flow!
             if (!isLocationValid(p.morning)) {
-                return { valid: false, reason: "Morning pickup stop is mandatory." };
+                return { valid: false, hint: true, reason: "Morning pickup stop is mandatory." };
             }
             if (p.morning && p.morning.noBus) {
                 return { valid: false, reason: p.morning.routeError || "No bus travels through this location." };
             }
             if (!isLocationValid(p.evening)) {
-                return { valid: false, reason: "Evening drop stop is mandatory. Please select an evening stop." };
+                return { valid: false, hint: true, reason: "Evening drop stop is mandatory. Please select an evening stop." };
             }
             if (p.evening && p.evening.noBus) {
                 return { valid: false, reason: p.evening.routeError || "No bus travels through this location." };
             }
             if (!p.effectiveDate) {
-                return { valid: false, reason: "Effective date is mandatory." };
+                return { valid: false, hint: true, reason: "Effective date is mandatory." };
             }
             if (p.routeCheck && p.routeCheck.loading) {
-                return { valid: false, reason: "Checking bus routes..." };
+                return { valid: false, hint: true, reason: "Checking bus routes..." };
             }
             if (p.routeCheck && p.routeCheck.blocked) {
                 return { valid: false, reason: p.routeCheck.message || "No bus passes through the selected stop." };
             }
             if (p.routeCheck && !p.routeCheck.onRoute && Array.isArray(p.routeCheck.candidates) && p.routeCheck.candidates.length > 0 && !p.candidateBusId) {
-                return { valid: false, reason: "Please select a bus from the list above." };
+                return { valid: false, hint: true, reason: "Please select a bus from the list above." };
             }
             return { valid: true };
         }
@@ -354,10 +362,12 @@
             candEl.innerHTML = rc.candidates.map((c) => {
                 const bid = Number(c.bus_id);
                 const checked = Number(f.candidateBusId) === bid ? "checked" : "";
-                const eta = Number.isFinite(Number(c.eta_minutes)) ? `ETA ~${c.eta_minutes} min` : "Route verified";
+                const eta = c.left_college
+                    ? "Left college tonight: for later dates only"
+                    : (c.eta_minutes != null && Number.isFinite(Number(c.eta_minutes)) ? `ETA ~${c.eta_minutes} min` : "Route verified");
                 const occ = c.capacity == null ? "" : ` · Occupancy: ${c.occupancy ?? 0}/${c.capacity}`;
-                const ownTag = c.is_own_bus ? ` <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#dcfce7;color:#166534;">My Bus</span>` : "";
-                const recTag = (!c.is_own_bus && c.is_recommended) ? ` <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#e0f2fe;color:#0369a1;">Recommended</span>` : "";
+                const ownTag = c.is_own_bus ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#dcfce7;color:#166534;">My Bus</span>` : "";
+                const recTag = (!c.is_own_bus && c.is_recommended) ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#e0f2fe;color:#0369a1;">Recommended</span>` : "";
                 const subline = c.route_name
                     ? `${escapeHtml(c.route_name)}${c.driver_name ? ` · ${escapeHtml(c.driver_name)}` : ""}`
                     : (c.driver_name ? escapeHtml(c.driver_name) : "Gender verified");
@@ -367,7 +377,7 @@
                         <div style="min-width:0;flex:1;">
                             <div style="font-weight:800;color:#0f172a;">Bus ${escapeHtml(c.bus_number)}${ownTag}${recTag}</div>
                             <div style="color:#475569;margin-top:2px;">${subline}</div>
-                            <div style="color:#64748b;font-size:11px;margin-top:2px;">${escapeHtml(eta)}${escapeHtml(occ)}</div>
+                            <div style="color:#64748b;font-size:12px;margin-top:2px;">${escapeHtml(eta)}${escapeHtml(occ)}</div>
                         </div>
                     </label>
                 `;
@@ -676,19 +686,102 @@
                 banner.innerHTML = "";
                 return;
             }
-            const stopLabel = ac.temporary_stop_name || ac.selected_address || "Temporary stop";
-            const dateLabel = (ac.start_date && ac.end_date) ? `${ac.start_date} to ${ac.end_date}` : "";
+            const stopLabel = escapeHtml(ac.temporary_stop_name || ac.selected_address || "Temporary stop");
+            const dateLabel = (ac.start_date && ac.end_date) ? escapeHtml(`${ac.start_date} to ${ac.end_date}`) : "";
             const statusText = ac.status === "active" ? "Active" : "Scheduled";
+            const moreCount = Number(ac.other_upcoming_changes) || 0;
+            const moreLabel = moreCount > 0 ? `<div style="font-size:11px;color:#0369a1;margin-top:2px;">+${moreCount} more scheduled after this</div>` : "";
             banner.className = "p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center justify-between gap-2";
             banner.innerHTML = `
                 <div style="min-width:0;flex:1;">
                     <div style="font-weight:800;color:#0369a1;">Current Temp Stop (${statusText})</div>
                     <div style="font-weight:600;color:#0f172a;margin-top:2px;">${stopLabel}${dateLabel ? ` • ${dateLabel}` : ""}</div>
+                    ${moreLabel}
                 </div>
-                <button type="button" onclick="window.StopSelector && window.StopSelector.cancelActiveTempChange()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:11px;cursor:pointer;">
+                <button type="button" onclick="window.StopSelector && window.StopSelector.cancelActiveTempChange()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:12px;cursor:pointer;">
                     Cancel
                 </button>
             `;
+        }
+
+        function renderPermStatusBanner() {
+            if (typeof document === "undefined") return;
+            const banner = document.getElementById("stopSelectorPermStatusBanner");
+            if (!banner) return;
+            const req = state.perm.pendingRequest;
+            const status = req && req.status;
+            const showNotes = status === "rejected" || (status === "cancelled" && req.admin_notes);
+            if (!req || !(status === "pending_admin_approval" || status === "approved_scheduled" || showNotes)) {
+                banner.classList.add("hidden");
+                banner.innerHTML = "";
+                return;
+            }
+            const stops = [];
+            if (req.morning_stop_name) stops.push(`Morning: ${escapeHtml(req.morning_stop_name)}`);
+            if (req.evening_stop_name && req.evening_stop_name !== req.morning_stop_name) stops.push(`Evening: ${escapeHtml(req.evening_stop_name)}`);
+            const stopLabel = stops.length ? stops.join(" • ") : escapeHtml(req.desired_stop_name || "Requested stop");
+            const busLabel = req.target_bus_number ? ` on Bus ${escapeHtml(req.target_bus_number)}` : "";
+            const date = escapeHtml(req.effective_date || "");
+            let title, note, tone;
+            if (status === "pending_admin_approval") {
+                tone = ["#fffbeb", "#fde68a", "#92400e"];
+                title = "Permanent change waiting for admin approval";
+                note = `Starts ${date} if approved. Your current stop stays until then.`;
+            } else if (status === "approved_scheduled") {
+                tone = ["#f0f9ff", "#bae6fd", "#0369a1"];
+                title = "Permanent change approved";
+                note = `Starts on ${date}. Your current stop stays until then.`;
+            } else {
+                tone = ["#fff1f2", "#fecdd3", "#be123c"];
+                title = status === "rejected" ? "Last permanent request was rejected" : "Last permanent change was not applied";
+                note = req.admin_notes ? `Reason: ${escapeHtml(req.admin_notes)}` : "You can submit a new request below.";
+            }
+            const cancelBtn = req.can_cancel
+                ? `<button type="button" onclick="window.StopSelector && window.StopSelector.cancelPermanentRequest()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:11px;cursor:pointer;">Cancel request</button>`
+                : "";
+            banner.className = "";
+            banner.style.cssText = `padding:12px;border-radius:12px;background:${tone[0]};border:1px solid ${tone[1]};font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;`;
+            banner.innerHTML = `
+                <div style="min-width:0;flex:1;">
+                    <div style="font-weight:800;color:${tone[2]};">${title}</div>
+                    <div style="font-weight:600;color:#0f172a;margin-top:2px;">${stopLabel}${busLabel}</div>
+                    <div style="font-size:11px;color:${tone[2]};margin-top:2px;">${note}</div>
+                </div>
+                ${cancelBtn}
+            `;
+        }
+
+        async function cancelPermanentRequest() {
+            const token = getToken();
+            const base = getApiBase();
+            if (!token) {
+                showInlineAlert("error", "Session expired. Please login again.");
+                return;
+            }
+            if (typeof window !== "undefined" && typeof window.confirm === "function"
+                && !window.confirm("Cancel your permanent stop change request?")) {
+                return;
+            }
+            const studentQuery = (state.context && state.context.studentId)
+                ? `?student_id=${encodeURIComponent(state.context.studentId)}`
+                : "";
+            try {
+                const res = await fetch(`${base}/student/permanent-stop-change${studentQuery}`, {
+                    method: "DELETE",
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.detail || "Unable to cancel the request.");
+                state.perm.pendingRequest = null;
+                renderPermStatusBanner();
+                updateSubmitState();
+                showInlineAlert("success", "Permanent stop change request cancelled.");
+                if (typeof window !== "undefined" && typeof window.loadPermanentStopStatus === "function") {
+                    await window.loadPermanentStopStatus();
+                }
+            } catch (err) {
+                showInlineAlert("error", err.message || "Failed to cancel the request.");
+            }
         }
 
         function renderTempUI() {
@@ -715,6 +808,7 @@
         }
 
         function renderPermUI() {
+            renderPermStatusBanner();
             const diffDropToggle = document.getElementById("stopSelectorPermDiffDropToggle");
             const morningPreview = document.getElementById("stopSelectorPermMorningPreview");
             const eveningPreview = document.getElementById("stopSelectorPermEveningPreview");
@@ -733,7 +827,7 @@
                     eveningPreview.innerHTML = `
                         <div class="flex items-center justify-between w-full">
                             <span>${formatStopDisplay(state.perm.evening)}</span>
-                            <span class="text-[10px] font-bold text-brand bg-brand/10 px-2 py-0.5 rounded">Auto-filled</span>
+                            <span class="text-xs font-bold text-brand bg-brand/10 px-2 py-0.5 rounded">Auto-filled</span>
                         </div>
                     `;
                 } else {
@@ -757,6 +851,56 @@
             }
         }
 
+        // B7: the screen shows exactly what submitting would answer, by asking
+        // the server to run every booking rule without saving.
+        async function runTempPreview(payload, key) {
+            const marker = { key, loading: true };
+            state.temp.preview = marker;
+            const token = getToken();
+            try {
+                const res = await fetch(`${getApiBase()}/student/temporary-stop-change/preview`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (state.temp.preview !== marker) return;
+                const detail = typeof data.detail === "string" ? data.detail : "";
+                if (res.ok) {
+                    state.temp.preview = { key, loading: false, ok: true, warning: data.warning || null,
+                        warningCode: data.warning_code || null, notice: data.notice || null };
+                } else if (res.status >= 500 || (res.status === 404 && (!detail || detail === "Not Found"))) {
+                    // Check unavailable: don't block; submitting still applies every rule.
+                    state.temp.preview = { key, loading: false, ok: true, unavailable: true };
+                } else {
+                    state.temp.preview = { key, loading: false, ok: false, detail: detail || "This booking can't be made." };
+                }
+            } catch (err) {
+                if (state.temp.preview === marker) state.temp.preview = { key, loading: false, ok: true, unavailable: true };
+            }
+            updateSubmitState();
+        }
+
+        function tempPreviewOutcome(check) {
+            if (!check.valid || !getToken()) return { check, info: null };
+            let payload = null;
+            try { payload = buildTemporaryPayload(); } catch (err) { payload = null; }
+            if (!payload) return { check, info: null };
+            const key = JSON.stringify(payload);
+            // The booking just saved is not checked again (it would overlap itself).
+            if (state.temp.savedKey === key) {
+                return { check: { valid: false, hint: true, reason: "Booked. Change the stop or dates to make another booking." }, info: null };
+            }
+            const pv = state.temp.preview;
+            if (!pv || pv.key !== key) {
+                runTempPreview(payload, key);
+                return { check: { valid: false, hint: true, reason: "Checking your booking..." }, info: null };
+            }
+            if (pv.loading) return { check: { valid: false, hint: true, reason: "Checking your booking..." }, info: null };
+            if (!pv.ok) return { check: { valid: false, reason: pv.detail }, info: null };
+            return { check, info: pv.warning || pv.notice || null };
+        }
+
         function updateSubmitState() {
             if (typeof document === "undefined") return;
 
@@ -765,19 +909,29 @@
             if (!submitBtn) return;
 
             const isTemp = state.mode === "temporary";
-            const check = isTemp ? isTempValid() : isPermValid();
+            let check = isTemp ? isTempValid() : isPermValid();
+            let info = null;
+            if (isTemp) ({ check, info } = tempPreviewOutcome(check));
 
             if (check.valid) {
                 submitBtn.disabled = false;
                 submitBtn.classList.remove("opacity-50", "cursor-not-allowed");
                 submitBtn.textContent = isTemp ? "Confirm Temporary Stop" : "Submit Permanent Request";
-                if (validationMsg) validationMsg.classList.add("hidden");
+                if (validationMsg && info) {
+                    validationMsg.textContent = info;
+                    if (validationMsg.style) validationMsg.style.color = "#b45309";
+                    validationMsg.classList.remove("hidden");
+                } else if (validationMsg) {
+                    validationMsg.classList.add("hidden");
+                }
             } else {
                 submitBtn.disabled = true;
                 submitBtn.classList.add("opacity-50", "cursor-not-allowed");
                 submitBtn.textContent = isTemp ? "Confirm Temporary Stop" : "Submit Permanent Request";
                 if (validationMsg) {
                     validationMsg.textContent = check.reason || "Complete required fields";
+                    // A field not filled in yet is a hint, not an error.
+                    if (validationMsg.style) validationMsg.style.color = check.hint ? "#64748b" : "#dc2626";
                     validationMsg.classList.remove("hidden");
                 }
             }
@@ -921,7 +1075,16 @@
                 }
             });
 
-            return Array.from(groups.values()).map(g => {
+            // Hide buses the student may not board (girls-/boys-only), and stops
+            // served only by such buses. Unknown gender: leave it to the server.
+            const studentGender = state.studentGender || (typeof window !== "undefined" && window.studentAssignment && window.studentAssignment.gender) || null;
+            const visibleGroups = Array.from(groups.values()).filter(g => {
+                if (!studentGender || !g.buses.length) return true;
+                g.buses = g.buses.filter(b => b.isMyRoute || isBusGenderAllowed(b.genderRestriction, studentGender));
+                return g.buses.length > 0 || g.isMyRoute;
+            });
+
+            return visibleGroups.map(g => {
                 const busNums = g.buses
                     .map(b => String(b.busNumber || b.busId || "").trim())
                     .filter(Boolean);
@@ -1203,10 +1366,11 @@
                 : "";
 
             try {
-                const [myRes, allRes, activeTempRes] = await Promise.all([
+                const [myRes, allRes, activeTempRes, permRes] = await Promise.all([
                     fetch(`${base}/student/my-route-stops${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }),
                     fetch(`${base}/student/all-bus-routes${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }),
-                    fetch(`${base}/student/temporary-stop-change${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }).catch(() => null)
+                    fetch(`${base}/student/temporary-stop-change${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }).catch(() => null),
+                    fetch(`${base}/student/permanent-stop-change${studentQuery}`, { headers: { "Authorization": `Bearer ${token}` } }).catch(() => null)
                 ]);
 
                 if (myRes && myRes.ok) {
@@ -1225,8 +1389,13 @@
                     const activeData = await activeTempRes.json();
                     state.temp.activeChange = activeData && (activeData.active || activeData.scheduled) ? activeData : null;
                 }
+                if (permRes && permRes.ok) {
+                    const permData = await permRes.json().catch(() => null);
+                    state.perm.pendingRequest = permData && permData.has_request ? permData : null;
+                }
                 populateDropdowns();
                 renderTempActiveBanner();
+                renderPermStatusBanner();
 
                 if (typeof document !== "undefined") {
                     const mapModal = document.getElementById("stopSelectorFullscreenMap");
@@ -1331,11 +1500,12 @@
                 showInlineAlert("error", "Session expired. Please login again.");
                 return;
             }
-            const studentQuery = (state.context && state.context.studentId)
-                ? `?student_id=${encodeURIComponent(state.context.studentId)}`
-                : "";
+            const params = new URLSearchParams();
+            if (state.context && state.context.studentId) params.set("student_id", state.context.studentId);
+            if (state.temp.activeChange && state.temp.activeChange.request_id) params.set("request_id", state.temp.activeChange.request_id);
+            const query = params.toString() ? `?${params.toString()}` : "";
             try {
-                const res = await fetch(`${base}/student/temporary-stop-change${studentQuery}`, {
+                const res = await fetch(`${base}/student/temporary-stop-change${query}`, {
                     method: "DELETE",
                     headers: { "Authorization": `Bearer ${token}` }
                 });
@@ -1344,8 +1514,9 @@
                 state.temp.activeChange = null;
                 window.temporaryStopChange = null;
                 renderTempActiveBanner();
-                showInlineAlert("success", "Active temporary stop cancelled.");
+                showInlineAlert("success", "Temporary stop cancelled.");
                 await refreshHostAfterStopChange(null);
+                await loadReferenceData();
             } catch (err) {
                 showInlineAlert("error", err.message || "Failed to cancel temporary stop.");
             }
@@ -1390,12 +1561,27 @@
                         pending_approval: data.status === "pending_admin_approval"
                     };
                     renderTempActiveBanner();
-                    showInlineAlert("success", "Temporary stop scheduled successfully!");
-                    if (typeof featureNotify === "function") {
-                        featureNotify("ok", "Temporary Stop Set", "Your temporary stop change request has been registered.");
+                    state.temp.preview = null;
+                    try { state.temp.savedKey = JSON.stringify(buildTemporaryPayload()); } catch (err) { state.temp.savedKey = null; }
+                    if (data.warning_code === "bus_passed_stop") {
+                        // A4: the stop is saved for later trips; today the student still needs a bus.
+                        showMissedBusAction(data.warning);
+                        if (typeof featureNotify === "function") featureNotify("warning", "Temporary Stop Set", data.warning);
+                    } else if (data.warning || data.notice) {
+                        const text = data.warning || data.notice;
+                        showInlineAlert("success", `Temporary stop scheduled. ${text}`);
+                        if (typeof featureNotify === "function") featureNotify(data.warning ? "warning" : "ok", "Temporary Stop Set", text);
+                    } else {
+                        showInlineAlert("success", "Temporary stop scheduled successfully!");
+                        if (typeof featureNotify === "function") {
+                            featureNotify("ok", "Temporary Stop Set", "Your temporary stop change request has been registered.");
+                        }
                     }
                     await refreshHostAfterStopChange(data);
-                    if (typeof document !== "undefined") setTimeout(close, 1000);
+                    // Keep the screen open when the student has an action to take.
+                    if (typeof document !== "undefined" && data.warning_code !== "bus_passed_stop") {
+                        setTimeout(close, (data.warning || data.notice) ? 3500 : 1000);
+                    }
                 } catch (err) {
                     showInlineAlert("error", err.message || "Failed to schedule temporary stop.");
                 } finally {
@@ -1422,6 +1608,9 @@
                     const data = await res.json().catch(() => ({}));
                     if (!res.ok) throw new Error(data.detail || "Unable to submit permanent stop change request.");
 
+                    state.perm.pendingRequest = { ...data, has_request: true, can_cancel: true,
+                        morning_stop_name: data.desired_stop_name, effective_date: data.effective_date };
+                    renderPermStatusBanner();
                     showInlineAlert("success", "Permanent stop change request submitted for admin approval!");
                     if (typeof featureNotify === "function") {
                         featureNotify("ok", "Request Submitted", "Permanent stop change request submitted for admin approval.");
@@ -1440,6 +1629,28 @@
 
         async function onCancelOrRemove() {
             close();
+        }
+
+        function showMissedBusAction(message) {
+            if (typeof document === "undefined") return;
+            const el = document.getElementById("stopSelectorAlert");
+            if (!el) return;
+            el.className = "p-3 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300";
+            el.innerHTML = `
+                <div>${escapeHtml(message)}</div>
+                <button type="button" onclick="window.StopSelector && window.StopSelector.openMissedBus()"
+                    style="margin-top:8px;padding:7px 12px;border-radius:8px;border:none;background:#be123c;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
+                    I missed my bus
+                </button>`;
+            el.classList.remove("hidden");
+            if (typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+
+        function openMissedBus() {
+            close();
+            if (typeof window !== "undefined" && typeof window.openMissedBusModal === "function") {
+                window.openMissedBusModal();
+            }
         }
 
         function showInlineAlert(type, message) {
@@ -1582,6 +1793,8 @@
             state.temp.endDate = "";
             state.temp.candidateBusId = null;
             state.temp.activeChange = null;
+            state.temp.savedKey = null;
+            state.temp.preview = null;
             state.temp.routeCheck = { loading: false, checked: false, onRoute: true, message: "", candidates: [], blocked: false, version: 0 };
 
             state.perm.differentDrop = false;
@@ -1619,6 +1832,11 @@
             selectBusForDirection,
             checkLocationBuses,
             cancelActiveTempChange,
+            cancelPermanentRequest,
+            openMissedBus,
+            runTempPreview,
+            tempPreviewOutcome,
+            renderPermStatusBanner,
             submit,
             onCancelOrRemove,
             checkRouteCoverage,
