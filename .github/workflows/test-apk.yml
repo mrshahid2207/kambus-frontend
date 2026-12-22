@@ -1,0 +1,54 @@
+name: Test APKs
+
+# Installable APKs for trying the React Native apps on a phone. They are signed
+# with the public debug key, so they are for testing only, never for Play Store.
+on:
+  push:
+    branches: [claude/react-native]
+    paths: ["mobile/**", ".github/workflows/test-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: APK (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [rider, ops]
+    env:
+      EXPO_PUBLIC_APP_VARIANT: ${{ matrix.app }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      # Phone processors only; leaving out emulator ones makes the build quicker.
+      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        working-directory: mobile/android
+      - run: mv android/app/build/outputs/apk/release/app-release.apk kambus-${{ matrix.app }}-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kambus-${{ matrix.app }}-test
+          path: mobile/kambus-${{ matrix.app }}-test.apk
+          if-no-files-found: error
+          retention-days: 14
