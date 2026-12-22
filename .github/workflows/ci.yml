@@ -57,3 +57,28 @@ jobs:
         with:
           name: android-unit-test-reports-${{ matrix.app }}
           path: ${{ matrix.app }}/app/build/reports/tests/
+
+  mobile:
+    name: React Native (types, lint, tests, bundles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npx expo export --platform android --output-dir dist-rider
+        env:
+          EXPO_PUBLIC_APP_VARIANT: rider
+      - run: npx expo export --platform android --output-dir dist-ops
+        env:
+          EXPO_PUBLIC_APP_VARIANT: ops
