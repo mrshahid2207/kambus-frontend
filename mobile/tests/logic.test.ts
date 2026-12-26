@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { api, ApiError } from '../src/api/client';
 import type { BusLocation, DriverStop } from '../src/api/types';
 import { cleanPhone } from '../src/auth/phone';
 import { computeBusEta, newEtaMemory } from '../src/lib/busEta';
@@ -8,6 +9,7 @@ import { isoDate, parseServerTime } from '../src/lib/format';
 import * as geo from '../src/lib/geo';
 import { advance, newProgress } from '../src/lib/stopProgress';
 import { fill, TEMPLATES } from '../src/ops/admin/announcements';
+import { groupErrors, isReport } from '../src/ops/admin/importReport';
 import { scanBody } from '../src/ops/scan';
 
 const old = createRequire(import.meta.url)('../../kambus-rider/app/src/main/assets/eta-engine.js');
@@ -81,4 +83,25 @@ test('small helpers', () => {
   assert.equal(parseServerTime('2026-12-22T10:00:00')?.toISOString(), '2026-12-22T10:00:00.000Z');
   assert.equal(parseServerTime('nonsense'), null);
   assert.equal(fill(TEMPLATES[1].text, { bus: '4' }).includes('{time}'), true);
+});
+
+test('import errors are grouped by spreadsheet row, top row first', () => {
+  const e = (row: number, field: string) => ({ row, field, reason: 'x' });
+  assert.deepEqual(groupErrors([e(9, 'phone'), e(3, 'roll_number'), e(9, 'email')]).map((r) => [r.row, r.problems.map((p) => p.label)]), [[3, ['Roll number']], [9, ['Phone', 'Email']]]);
+  assert.equal(isReport({ detail: 'No', errors: [], ready_count: 0 }), true);
+  for (const other of [null, {}, { detail: 'No' }]) assert.equal(isReport(other), false);
+});
+
+test('a file goes up as a form, comes down as bytes, and a refusal keeps its details', async (t) => {
+  const sent: RequestInit[] = [];
+  const answers = [Response.json({ ready_count: 1 }), new Response(new Uint8Array([80, 75])), Response.json({ detail: 'Nothing was saved', errors: [] }, { status: 422 })];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => (sent.push({ ...init, referrer: url }), answers.shift()!));
+  const form = new FormData();
+  form.append('file', new Blob(['a']), 's.csv');
+  await api.upload('/admin/students/import', form, { dry_run: true });
+  assert.equal(sent[0].body, form);
+  assert.equal('Content-Type' in (sent[0].headers as object), false);
+  assert.match(sent[0].referrer!, /import\?dry_run=true$/);
+  assert.equal((await api.download('/admin/students/import-template')).byteLength, 2);
+  await assert.rejects(api.upload('/admin/students/import', form, { dry_run: false }), (e: ApiError) => e.status === 422 && isReport({ ready_count: 0, ...(e.data as object) }));
 });

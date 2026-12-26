@@ -5,9 +5,11 @@ import { busLabel, humanize } from '../../lib/format';
 import type { Point } from '../../lib/geo';
 import KambusMap from '../../map/KambusMap';
 import { Badge, Button, IconButton, Line, Row, Segmented, T } from '../../ui/kit';
+import { useSession } from '../../session/session';
 import { C } from '../../ui/theme';
 import { FieldSpec, FormSheet, ListPage, useAction, useOptions, Values } from './crud';
 import { Bus, busOption, Driver, driverOption, loadBuses, loadDrivers, loadRoutes, loadStops, loadStudents, RouteRow, routeOption, StopRow, Student, studentOption } from './data';
+import { ImportStudents } from './ImportStudents';
 
 const Title = ({ name, badge, tone = 'info' }: { name: string; badge?: string; tone?: 'ok' | 'warn' | 'danger' | 'info' }) => (
   <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -133,6 +135,8 @@ export function StudentsScreen() {
   const [assign, setAssign] = useState<Student | null>(null);
   const [bulk, setBulk] = useState<Set<number> | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const { session } = useSession();
   const [filter, setFilter] = useState<Filter>('all');
   const buses = useOptions(loadBuses, busOption);
   const stops = useOptions(loadStops, stopOption);
@@ -156,6 +160,9 @@ export function StudentsScreen() {
             <Button flex icon="add" title="Add student" onPress={() => setEdit('new')} />
             <Button flex kind="secondary" title={bulk ? 'Cancel selection' : 'Move several'} onPress={() => setBulk(bulk ? null : new Set())} />
           </Row>
+          {/* The server takes the college from the login, so this is not for the KAMBUS team. */}
+          {session?.role === 'admin' && <Button kind="secondary" icon="cloud-upload-outline" title="Import students" onPress={() => setImporting(true)} />}
+          {importing && <ImportStudents onClose={() => setImporting(false)} onSaved={reload} />}
           {bulk && <Button title={`Move ${bulk.size} to another bus`} disabled={!bulk.size} onPress={() => setBulkOpen(true)} />}
           <Segmented value={filter} onChange={setFilter} options={[
             { value: 'all', label: 'All' },
