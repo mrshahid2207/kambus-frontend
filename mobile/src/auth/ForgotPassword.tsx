@@ -42,7 +42,7 @@ export function ForgotPasswordSheet({ onClose, initial, campuses, campusId, onCa
         <>
           <T color={C.muted}>We send a link to the email saved on your account. With it you choose a new password.</T>
           {campuses.length > 1 && (
-            <Select label="Campus" value={campusId} placeholder="Choose your campus" onChange={(v) => onCampus(Number(v))} options={campuses.map((c) => ({ value: c.id, label: c.name }))} />
+            <Select label="Campus" value={campusId} placeholder="Choose your campus" onChange={(v) => { setError(''); onCampus(Number(v)); }} options={campuses.map((c) => ({ value: c.id, label: c.name }))} />
           )}
           <Field label="Roll number or email" value={identifier} onChangeText={setIdentifier} maxLength={120} autoCapitalize="none" autoCorrect={false} autoComplete="username" onSubmitEditing={submit} returnKeyType="send" />
           {!!error && <ErrorBox message={error} />}
