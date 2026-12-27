@@ -42,6 +42,6 @@ python3 tests/check_endpoints.py ../../KAMBUS_BACKEND/main.py   # every API call
 ## Before release
 
 - Test GPS on real phones with the screen locked, on the brands your drivers use (Xiaomi, Vivo, Oppo and Realme stop background apps hardest).
-- Sign with the same key as the published apps, or phones will refuse the update.
+- Sign with our own key and build from a tag: see [RELEASE.md](RELEASE.md).
 - OpenStreetMap's public tiles are not meant for heavy use. Move to a tile provider before the user count grows.
 - iPhone push needs an APNs key in Firebase and a backend change. The app does not register iPhones until then.

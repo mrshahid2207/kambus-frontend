@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { withAppBuildGradle } from 'expo/config-plugins';
 
 // One codebase, two installable apps. APP_VARIANT picks which one is built.
 // EXPO_PUBLIC_APP_VARIANT is what the JavaScript reads, so both are kept in step.
@@ -42,7 +43,7 @@ const config: ExpoConfig = {
   name: ops ? 'KAMBUS Ops' : 'KAMBUS Rider',
   slug: ops ? 'kambus-ops' : 'kambus-rider',
   scheme: ops ? 'kambusops' : 'kambus',
-  version: '2.0.0',
+  version: process.env.KAMBUS_VERSION ?? '2.0.0',
   orientation: 'portrait',
   icon: `./assets/${variant}/icon.png`,
   userInterfaceStyle: 'light',
@@ -50,7 +51,8 @@ const config: ExpoConfig = {
   android: {
     // Same IDs as the current Android apps, so this ships as an update to them.
     package: ops ? 'com.kambus.ops' : 'com.kambus.rider',
-    versionCode: 100,
+    // Phones and the Play Store only accept an update with a higher number. The release workflow counts up.
+    versionCode: Number(process.env.KAMBUS_VERSION_CODE ?? 100),
     allowBackup: false,
     permissions: ['android.permission.POST_NOTIFICATIONS'],
     // Libraries add these on their own. Rider never opens the camera or the microphone.
@@ -65,4 +67,27 @@ const config: ExpoConfig = {
   plugins,
 };
 
-export default config;
+// Release builds are signed with our own key when one is given, see RELEASE.md. Without it they
+// get the public debug key, which is only good for testing. The password is read by Gradle
+// from the environment, so it is never written to a file.
+const signed = (c: ExpoConfig): ExpoConfig =>
+  withAppBuildGradle(c, (mod) => {
+    const debugKey = /(release \{[^}]*?signingConfig signingConfigs\.)debug/;
+    const gradle = mod.modResults.contents;
+    if (!debugKey.test(gradle) || !gradle.includes('signingConfigs {')) {
+      throw new Error('The Android template has changed: the release key could not be set.');
+    }
+    mod.modResults.contents = gradle.replace(debugKey, '$1release').replace(
+      'signingConfigs {',
+      `signingConfigs {
+        release {
+            storeFile file(System.getenv('KAMBUS_KEYSTORE'))
+            storePassword System.getenv('KAMBUS_KEYSTORE_PASSWORD')
+            keyAlias 'kambus'
+            keyPassword System.getenv('KAMBUS_KEYSTORE_PASSWORD')
+        }`,
+    );
+    return mod;
+  });
+
+export default process.env.KAMBUS_KEYSTORE ? signed(config) : config;
