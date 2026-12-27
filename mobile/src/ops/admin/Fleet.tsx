@@ -9,6 +9,7 @@ import { useSession } from '../../session/session';
 import { C } from '../../ui/theme';
 import { FieldSpec, FormSheet, ListPage, useAction, useOptions, Values } from './crud';
 import { Bus, busOption, Driver, driverOption, loadBuses, loadDrivers, loadRoutes, loadStops, loadStudents, RouteRow, routeOption, StopRow, Student, studentOption } from './data';
+import { ExportStudents } from './ExportStudents';
 import { ImportStudents } from './ImportStudents';
 
 const Title = ({ name, badge, tone = 'info' }: { name: string; badge?: string; tone?: 'ok' | 'warn' | 'danger' | 'info' }) => (
@@ -162,7 +163,12 @@ export function StudentsScreen() {
             <Button flex kind="secondary" title={bulk ? 'Cancel selection' : 'Move several'} onPress={() => setBulk(bulk ? null : new Set())} />
           </Row>
           {/* The server takes the college from the login, so this is not for the KAMBUS team. */}
-          {session?.role === 'admin' && <Button kind="secondary" icon="cloud-upload-outline" title="Import students" onPress={() => setImporting(true)} />}
+          {session?.role === 'admin' && (
+            <Row>
+              <Button flex kind="secondary" icon="cloud-upload-outline" title="Import students" onPress={() => setImporting(true)} />
+              <ExportStudents />
+            </Row>
+          )}
           {importing && <ImportStudents onClose={() => setImporting(false)} onSaved={reload} />}
           {bulk && <Button title={`Move ${bulk.size} to another bus`} disabled={!bulk.size} onPress={() => setBulkOpen(true)} />}
           <Segmented value={filter} onChange={setFilter} options={[
