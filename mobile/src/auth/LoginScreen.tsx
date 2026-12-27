@@ -11,6 +11,7 @@ import { readJson, removeKey, writeJson } from '../session/storage';
 import { Button, Card, Field, Segmented, T, Toggle } from '../ui/kit';
 import { Select } from '../ui/inputs';
 import { useBusy } from '../ui/useLoad';
+import { ForgotPasswordSheet } from './ForgotPassword';
 import { cleanPhone } from './phone';
 import { SignupSheet, VerifySheet } from './Signup';
 import { C } from '../ui/theme';
@@ -29,7 +30,7 @@ export function LoginScreen() {
   const [error, setError] = useState('');
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const [campusId, setCampusId] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'signup' | 'verify' | null>(null);
+  const [sheet, setSheet] = useState<'signup' | 'verify' | 'forgot' | null>(null);
   const [verify, setVerify] = useState({ email: '', note: '' });
   const [busy, run] = useBusy();
 
@@ -102,6 +103,8 @@ export function LoginScreen() {
             <Toggle label={t('remember_me')} value={remember} onChange={setRemember} />
             {!!error && <T color={C.danger} accessibilityRole="alert">{error}</T>}
             <Button title={busy ? t('signing_in') : t('sign_in')} busy={busy} onPress={submit} />
+            {/* Only students can get a link by email. Everyone else asks the office, as the line below says. */}
+            {rider && !parent && <Button kind="ghost" title={t('forgot_password')} onPress={() => setSheet('forgot')} />}
             <T size={13} color={C.muted} style={{ textAlign: 'center' }}>{t('login_help')}</T>
           </Card>
           {rider && !parent && campus?.campus_type !== 'school' && (
@@ -116,6 +119,7 @@ export function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {rider && sheet === 'forgot' && <ForgotPasswordSheet onClose={() => setSheet(null)} initial={identifier.trim()} campuses={campuses} campusId={campus?.id ?? null} onCampus={setCampusId} />}
       {rider && <SignupSheet open={sheet === 'signup'} onClose={() => setSheet(null)} campusId={campus?.id ?? null} onVerify={askVerify} />}
       {rider && <VerifySheet key={verify.email + verify.note} open={sheet === 'verify'} onClose={() => setSheet(null)} {...verify} />}
     </SafeAreaView>
