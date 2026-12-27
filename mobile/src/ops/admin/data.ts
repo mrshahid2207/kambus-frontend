@@ -11,7 +11,7 @@ export interface Driver {
   driver_id: number; name: string; phone: string; driver_code: string; license_number: string | null; is_active: boolean; bus_number: string | null; route_name: string | null; complaints_count: number;
 }
 export interface Student {
-  student_id: number; name: string; phone: string | null; roll_number: string; gender: string | null; department: string | null; is_active: boolean;
+  student_id: number; name: string; phone: string | null; email?: string | null; roll_number: string; gender: string | null; department: string | null; is_active: boolean;
   bus_id: number | null; bus_number: string | null; stop_id: number | null; stop_name: string | null; bus_route_id: number | null;
   is_reallocated: boolean; source_bus_number: string | null; travelling_today: boolean;
 }
