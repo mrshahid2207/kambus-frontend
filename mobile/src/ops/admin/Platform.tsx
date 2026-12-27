@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import type { Campus } from '../../api/types';
 import { formatDay, humanize } from '../../lib/format';
+import { notify } from '../../ui/feedback';
 import { Badge, Button, Line, Row, T } from '../../ui/kit';
 import { C } from '../../ui/theme';
 import { fetchList, FieldSpec, FormSheet, ListPage, useAction, useOptions } from './crud';
@@ -12,6 +13,7 @@ const options = (...v: string[]) => v.map((value) => ({ value, label: humanize(v
 
 export function CampusesScreen() {
   const [edit, setEdit] = useState<Campus | 'new' | null>(null);
+  const [testing, setTesting] = useState(false);
   const old = edit === 'new' ? null : edit;
   const fields: FieldSpec[] = [
     { key: 'name', label: 'Name', required: true },
@@ -25,7 +27,16 @@ export function CampusesScreen() {
       load={loadCampuses} id={(c) => c.id} empty="No campuses" text={(c) => `${c.name} ${c.slug}`}
       header={(reload) => (
         <>
-          <Button icon="add" title="Add campus" onPress={() => setEdit('new')} />
+          <Row>
+            <Button flex icon="add" title="Add campus" onPress={() => setEdit('new')} />
+            <Button flex kind="secondary" icon="mail-outline" title="Test email" onPress={() => setTesting(true)} />
+          </Row>
+          {testing && <FormSheet title="Send a test email" saveLabel="Send" fields={[{ key: 'email', label: 'Send to', kind: 'email', required: true, hint: 'Uses the same mail account as sign-up codes and password links.' }]} onClose={() => setTesting(false)}
+            submit={async (body) => {
+              const r = await api.post<{ sent: boolean; reason: string | null; sent_from: string | null }>('/super-admin/test-email', body);
+              if (!r.sent) throw new Error(r.reason ?? 'The email was not sent.');
+              notify('ok', 'Email sent', `Sent from ${r.sent_from}. Nothing after a few minutes? Check spam, then the email log of your mail provider.`);
+            }} />}
           {edit && <FormSheet title={old?.name ?? 'Add campus'} fields={fields} editing={!!old} onClose={() => setEdit(null)}
             initial={old ? { name: old.name, campus_type: old.campus_type, plan_tier: old.plan_tier ?? 'basic', logo_url: old.logo_url ?? null } : { campus_type: 'college', plan_tier: 'basic' }}
             submit={async (body) => { await (old ? api.patch(`/super-admin/campuses/${old.id}`, body) : api.post('/super-admin/campuses', body)); reload(); }} />}

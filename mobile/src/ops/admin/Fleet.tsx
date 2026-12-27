@@ -140,6 +140,7 @@ export function StudentsScreen() {
     { key: 'name', label: 'Name', required: true },
     { key: 'roll_number', label: 'Roll number', required: true },
     { key: 'phone', label: 'Phone', kind: 'phone', required: true },
+    { key: 'email', label: 'Email', kind: 'email', hint: '“Forgot password” sends its link here.' },
     { key: 'gender', label: 'Gender', kind: 'select', options: ['male', 'female', 'other'].map((value) => ({ value, label: humanize(value) })), clearable: true },
     { key: 'department', label: 'Department' },
     ...(edit === 'new' ? ([{ key: 'bus_id', label: 'Bus', kind: 'select', options: buses, clearable: true }, { key: 'stop_id', label: 'Stop', kind: 'select', options: stops, clearable: true }] as FieldSpec[]) : []),
@@ -149,7 +150,7 @@ export function StudentsScreen() {
   return (
     <ListPage<Student>
       load={loadStudents} id={(s) => s.student_id} empty="No students yet" show={visible}
-      text={(s) => `${s.name} ${s.roll_number} ${s.phone} ${s.bus_number} ${s.stop_name} ${s.department}`}
+      text={(s) => `${s.name} ${s.roll_number} ${s.phone} ${s.email ?? ''} ${s.bus_number} ${s.stop_name} ${s.department}`}
       header={(reload, rows) => (
         <>
           <Row>
@@ -198,6 +199,8 @@ function StudentRow({ student: s, reload, selected, onSelect, onEdit, onAssign }
       </Row>
       {!onSelect && (
         <>
+          {/* An older server does not send the email at all. */}
+          {s.email === null && <Row><Badge text="No email saved" tone="warn" /></Row>}
           <Line label="Bus" value={s.bus_number ? busLabel(s.bus_number) + (s.is_reallocated && s.source_bus_number ? ` (from ${s.source_bus_number})` : '') : null} />
           <Line label="Stop" value={s.stop_name} />
           <Row>
