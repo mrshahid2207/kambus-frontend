@@ -6,10 +6,9 @@ import { confirm, notify, notifyError } from '../../ui/feedback';
 import { Card, Button, ErrorBox, Line, Row, Sheet, T } from '../../ui/kit';
 import { C } from '../../ui/theme';
 import { useBusy } from '../../ui/useLoad';
-import { fileForm, saveFile } from './files';
+import { fileForm, saveFile, XLSX } from './files';
 import { groupErrors, ImportReport, isReport } from './importReport';
 
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 // Phones and file apps name CSV files in several ways.
 const TYPES = [XLSX, 'text/csv', 'text/comma-separated-values', 'application/csv', 'application/vnd.ms-excel', 'text/plain'];
 const MAX_BYTES = 2 * 1024 * 1024;

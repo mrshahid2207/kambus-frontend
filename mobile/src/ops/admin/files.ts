@@ -3,6 +3,8 @@ import { File, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Platform } from 'react-native';
 
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 /** A picked file as a form upload. Expo's fetch takes anything with bytes(), but not React Native's {uri}. */
 export function fileForm(asset: DocumentPickerAsset): FormData {
   const form = new FormData();
